@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>Household Dashboard</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="config.js"></script>
+</head>
+<body>
+  <div class="bg" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <h1>Household Dashboard</h1>
+    </div>
+    <div class="clockblock">
+      <div id="date" class="date">&mdash;</div>
+      <div id="clock" class="clock">--:--</div>
+    </div>
+  </header>
+
+  <main class="grid">
+    <!-- 1. Combined Google Calendar: top-left 4x2 -->
+    <section class="tile calendar" aria-label="Combined Google Calendar">
+      <div class="tile-head">
+        <h2>Calendar</h2>
+        <span class="tile-sub">Combined Google Calendar</span>
+      </div>
+      <div class="cal-cols">
+        <div class="cal-col">
+          <h3 class="col-title">Today</h3>
+          <ul id="cal-today" class="events"></ul>
+        </div>
+        <div class="cal-col">
+          <h3 class="col-title">Coming up</h3>
+          <ul id="cal-upcoming" class="events"></ul>
+        </div>
+      </div>
+      <p id="cal-note" class="note"></p>
+    </section>
+
+    <!-- 2. Household to-do lists: top-right 4x2 -->
+    <section class="tile todos" aria-label="Household to-do lists">
+      <div class="tile-head">
+        <h2>To-Do Lists</h2>
+        <span class="tile-sub">Household Notes</span>
+      </div>
+      <div class="todo-cols">
+        <div class="todo-col" data-person="Estian"><h3 class="person">Estian</h3><ul class="todo-list"></ul></div>
+        <div class="todo-col" data-person="Lynn"><h3 class="person">Lynn</h3><ul class="todo-list"></ul></div>
+        <div class="todo-col" data-person="Claudette"><h3 class="person">Claudette</h3><ul class="todo-list"></ul></div>
+        <div class="todo-col" data-person="Casey"><h3 class="person">Casey</h3><ul class="todo-list"></ul></div>
+      </div>
+      <p id="todo-note" class="note"></p>
+    </section>
+
+    <!-- 3. Bible verse of the day: bottom-left 2x2 -->
+    <section class="tile verse" aria-label="Bible verse of the day">
+      <div class="tile-head">
+        <h2>Bible Verse of the Day</h2>
+      </div>
+      <blockquote class="verse-body">
+        <p id="verse-text" class="verse-text">Loading&hellip;</p>
+        <footer id="verse-ref" class="verse-ref"></footer>
+      </blockquote>
+      <p id="verse-occasion" class="occasion"></p>
+    </section>
+
+    <!-- 4. Lynn's commute: bottom-middle-left 2x2 -->
+    <section class="tile commute" aria-label="Lynn's commute to Hoerskool Alberton">
+      <div class="tile-head">
+        <h2>Lynn's Commute</h2>
+        <span class="tile-sub">&rarr; Ho&euml;rskool Alberton</span>
+      </div>
+      <div class="commute-stats">
+        <div class="stat">
+          <span class="stat-label">Drive time</span>
+          <span id="eta" class="stat-value">&mdash;</span>
+        </div>
+        <div class="stat highlight">
+          <span class="stat-label">Leave by</span>
+          <span id="leaveby" class="stat-value">&mdash;</span>
+        </div>
+        <span id="traffic-pill" class="pill pill-unknown">Traffic &mdash;</span>
+      </div>
+      <div class="map-wrap">
+        <iframe id="map" title="Live traffic map to Hoerskool Alberton" loading="eager"
+          referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+      </div>
+      <p id="commute-note" class="note"></p>
+    </section>
+
+    <!-- 5. Grocery list & recipe: bottom-right 4x2 -->
+    <section class="tile grocery" aria-label="Grocery list and recipe recommendation">
+      <div class="groc-col">
+        <div class="tile-head">
+          <h2>Grocery List</h2>
+          <span class="tile-sub">Household Notes</span>
+        </div>
+        <ul id="grocery-list" class="grocery-list"></ul>
+        <p id="grocery-note" class="note"></p>
+      </div>
+      <div class="recipe-col">
+        <div class="tile-head">
+          <h2>Today's Recipe</h2>
+          <span id="recipe-match" class="tile-sub"></span>
+        </div>
+        <div class="recipe-body">
+          <img id="recipe-img" class="recipe-img" alt="" hidden>
+          <div class="recipe-text">
+            <h3 id="recipe-title" class="recipe-title">Loading&hellip;</h3>
+            <p id="recipe-meta" class="recipe-meta"></p>
+            <ul id="recipe-ingredients" class="recipe-ingredients"></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <span id="status-feed"></span>
+    <span id="status-updated"></span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
