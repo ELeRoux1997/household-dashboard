@@ -18,7 +18,7 @@ Data refreshes every 10 minutes, the clock every second, and the page reloads it
 
 ## Data sources
 - **Household Notes** Google Doc (ID `1uuLLQXkqwwsQ28YpAWRPKUG3ASt0v034HVKiGFPsOlA`): headings `Estian`, `Lynn`, `Claudette`, `Casey`, `Grocery List`. One item per line. Mark an item done with `[x]` or delete it.
-- **Calendar**: all calendars on estiangi@gmail.com via Apps Script.
+- **Calendar**: the "Family" Google calendar via Apps Script (extra calendars optional via Script Properties).
 - **Bible verse**: `https://api.getbible.net/v2/web/{book}/{chapter}.json`, with a built-in offline list and verses for SA public holidays.
 - **Recipe**: `https://www.themealdb.com/api/json/v1/1/` (`filter.php?i=`, `lookup.php?i=`, `random.php`), matched to grocery items when possible, with an offline fallback.
 - **Map**: keyless Google Maps embed (`https://www.google.com/maps?saddr=...&daddr=...&dirflg=d&output=embed`).

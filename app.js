@@ -99,14 +99,13 @@
   /* ---------- Feed (calendar, to-dos, groceries, private commute config) ---------- */
   function renderFeedMissing(msg) {
     ["cal-today", "cal-upcoming"].forEach(function (id) {
-      clear($(id)); $(id).appendChild(el("li", "empty", "Not connected yet"));
+      clear($(id)); $(id).appendChild(el("li", "empty", "No events"));
     });
     $("cal-note").textContent = msg;
-    document.querySelectorAll(".todo-col").forEach(function (col) {
-      var ul = col.querySelector(".todo-list"); clear(ul); ul.appendChild(el("li", "empty", "—"));
-    });
+    todoData = null;
+    document.querySelectorAll("#todo-flipper .todo-list").forEach(function (ul) { clear(ul); ul.appendChild(el("li", "empty", "No items yet")); });
     $("todo-note").textContent = msg;
-    clear($("grocery-list")); $("grocery-list").appendChild(el("li", "empty", "Not connected yet"));
+    clear($("grocery-list")); $("grocery-list").appendChild(el("li", "empty", "No items yet"));
     $("grocery-note").textContent = msg;
     if ($("status-feed")) $("status-feed").textContent = "Household Notes feed: not connected";
   }
@@ -143,10 +142,10 @@
     });
     var t = $("cal-today"), u = $("cal-upcoming");
     clear(t); clear(u);
-    if (!todays.length) t.appendChild(el("li", "empty", "Nothing scheduled today"));
+    if (!todays.length) t.appendChild(el("li", "empty", "No events today"));
     todays.slice(0, 4).forEach(function (ev, i) { t.appendChild(eventItem(ev, false, i)); });
     if (todays.length > 4) t.appendChild(el("li", "more", "+" + (todays.length - 4) + " more"));
-    if (!upcoming.length) u.appendChild(el("li", "empty", "Nothing coming up"));
+    if (!upcoming.length) u.appendChild(el("li", "empty", "No events"));
     upcoming.slice(0, 4).forEach(function (ev, i) { u.appendChild(eventItem(ev, true, i)); });
     if (upcoming.length > 4) u.appendChild(el("li", "more", "+" + (upcoming.length - 4) + " more"));
     $("cal-note").textContent = "";
@@ -160,25 +159,33 @@
     if (items.length > max) ul.appendChild(el("li", "more", "+" + (items.length - max) + " more"));
   }
 
+  var todoData = null;
+  function personItems(name) {
+    if (!todoData) return null;
+    var key = Object.keys(todoData).filter(function (k) { return k.toLowerCase() === name.toLowerCase(); })[0];
+    return key ? todoData[key] : [];
+  }
+  function fillTodoFace(face, name) {
+    var items = personItems(name);
+    var ul = face.querySelector(".todo-list");
+    if (items === null) { clear(ul); ul.appendChild(el("li", "empty", "No items yet")); return; }
+    renderList(ul, items, 8, "No items yet");
+  }
   function renderTodos(todos) {
-    todos = todos || {};
-    document.querySelectorAll(".todo-col").forEach(function (col) {
-      var name = col.getAttribute("data-person");
-      var key = Object.keys(todos).filter(function (k) { return k.toLowerCase() === name.toLowerCase(); })[0];
-      renderList(col.querySelector(".todo-list"), key ? todos[key] : [], 4, "Nothing on the list");
-    });
+    todoData = todos || {};
+    document.querySelectorAll("#todo-flipper .face").forEach(function (f) { fillTodoFace(f, f.getAttribute("data-person") || PEOPLE[0]); });
     $("todo-note").textContent = "";
   }
 
   function renderGroceries(items) {
     state.groceries = items || [];
-    renderList($("grocery-list"), state.groceries, 6, "The grocery list is empty");
+    renderList($("grocery-list"), state.groceries, 12, "No items yet");
     $("grocery-note").textContent = "";
   }
 
   function refreshFeed() {
     if (!SETTINGS.feedUrl) {
-      renderFeedMissing("Waiting for Household Notes connection");
+      renderFeedMissing("");
       return Promise.resolve();
     }
     return loadFeed(SETTINGS.feedUrl).then(function (data) {
@@ -192,7 +199,7 @@
       updateCommute();
     }).catch(function (err) {
       if (state.feed) { if ($("status-feed")) $("status-feed").textContent = "Household Notes feed: offline, showing last data"; return; }
-      renderFeedMissing("Household Notes feed unavailable");
+      renderFeedMissing("");
     });
   }
 
@@ -300,6 +307,7 @@
     $("verse-text").textContent = String(text).trim();
     $("verse-ref").textContent = "— " + ref;
     $("verse-occasion").textContent = occasion || "";
+    scheduleVerseScrollCheck();
   }
 
   function refreshVerse() {
@@ -385,7 +393,7 @@
       $("eta").textContent = "~" + t + " min";
       $("leaveby").textContent = "~" + hm(arriveMinutes() - t - (+CFG.bufferMinutes || 0));
       setPill("unknown", "Typical");
-      $("commute-note").textContent = "";
+      if ($("commute-note")) $("commute-note").textContent = "";
       return Promise.resolve();
     }
     var o = originNow();
@@ -401,13 +409,13 @@
       var delay = s.trafficDelayInSeconds != null ? s.trafficDelayInSeconds / 60 : Math.max(0, eta - noTraffic);
       showEta(eta, delay, "tomtom");
       var p = tzParts(new Date());
-      $("commute-note").textContent = delay >= 1 ? "+" + Math.round(delay) + " min traffic delay" : "";
+      if ($("commute-note")) $("commute-note").textContent = delay >= 1 ? "+" + Math.round(delay) + " min traffic delay" : "";
     }).catch(function (err) {
       var t = +CFG.typicalDriveMinutes;
       $("eta").textContent = "~" + t + " min";
       $("leaveby").textContent = "~" + hm(arriveMinutes() - t - (+CFG.bufferMinutes || 0));
       setPill("unknown", "Live ETA unavailable");
-      $("commute-note").textContent = "Live traffic unavailable";
+      if ($("commute-note")) $("commute-note").textContent = "Live traffic unavailable";
     });
   }
 
@@ -454,7 +462,7 @@
     var img = $("recipe-img");
     if (r.thumb) { img.src = r.thumb + "/preview"; img.hidden = false; img.alt = r.title; } else { img.hidden = true; img.removeAttribute("src"); }
     var ul = $("recipe-ingredients"); clear(ul);
-    (r.ingredients || []).slice(0, 5).forEach(function (x) { ul.appendChild(el("li", "", x)); });
+    (r.ingredients || []).slice(0, 10).forEach(function (x) { ul.appendChild(el("li", "", x)); });
   }
 
   var recipeRun = 0;
@@ -502,9 +510,215 @@
     });
   }
 
+
+  /* ---------- v3: flipping cards ---------- */
+  var FLIP_MS = 20000;
+  function makeFlipper(flipperId, onShow, keyFace) {
+    var flipper = $(flipperId);
+    var front = flipper.querySelector(".face-front");
+    var back = flipper.querySelector(".face-back");
+    var flipped = false, current = null, busy = false;
+    function visible() { return flipped ? back : front; }
+    function hidden() { return flipped ? front : back; }
+    return {
+      show: function (key, animate) {
+        if (key === current || busy) return;
+        if (keyFace) {
+          // Dedicated faces: front = keyFace[0], back = keyFace[1].
+          var wantFlipped = key === keyFace[1];
+          if (wantFlipped !== flipped) {
+            if (animate && current !== null) flipper.classList.add("animate");
+            flipped = wantFlipped;
+            flipper.classList.toggle("flipped", flipped);
+          }
+          current = key;
+          onShow(visible(), key);
+          return;
+        }
+        if (current === null || !animate) {
+          current = key; onShow(visible(), key); return;
+        }
+        busy = true;
+        onShow(hidden(), key, true);
+        flipper.classList.add("animate");
+        flipped = !flipped;
+        flipper.classList.toggle("flipped", flipped);
+        current = key;
+        setTimeout(function () { busy = false; onShow(visible(), key); }, 950);
+      }
+    };
+  }
+
+  var todoFlip = makeFlipper("todo-flipper", function (face, name) {
+    face.setAttribute("data-person", name);
+    fillTodoFace(face, name);
+    var h = $("todo-person");
+    h.textContent = name;
+    h.className = "todo-person p-" + name;
+    document.querySelectorAll("#todo-pills .fpill").forEach(function (p) {
+      p.classList.toggle("active", p.classList.contains("p-" + name));
+    });
+  });
+  var GROC_FACES = ["grocery", "recipe"];
+  var grocFlip = makeFlipper("groc-flipper", function (face, key) {
+    $("groc-title").textContent = key === "grocery" ? "Grocery List" : "Today's Recipe";
+    var pills = document.querySelectorAll("#groc-pills .fpill");
+    pills[0].classList.toggle("active", key === "grocery");
+    pills[1].classList.toggle("active", key === "recipe");
+  }, GROC_FACES);
+
+  function updateFlips(animate) {
+    var now = Date.now();
+    var ti = Math.floor(now / FLIP_MS) % PEOPLE.length;
+    todoFlip.show(PEOPLE[ti], animate);
+    var gi = Math.floor((now - FLIP_MS / 2) / FLIP_MS) % 2; // 10 s offset
+    if (gi < 0) gi += 2;
+    grocFlip.show(GROC_FACES[gi], animate);
+  }
+  updateFlips(false);
+  setInterval(function () { updateFlips(true); }, 500);
+
+  /* ---------- v3: verse auto-scroll only when it overflows ---------- */
+  var verseScrollTimer = null, verseScrollRun = 0;
+  function scheduleVerseScrollCheck() {
+    clearTimeout(verseScrollTimer);
+    verseScrollTimer = setTimeout(checkVerseScroll, 150);
+  }
+  function checkVerseScroll() {
+    var box = $("verse-scroll");
+    var run = ++verseScrollRun;
+    box.scrollTop = 0;
+    box.classList.remove("scrolling");
+    if (box.scrollHeight <= box.clientHeight + 2) return; // fits: stay static
+    box.classList.add("scrolling");
+    var max = box.scrollHeight - box.clientHeight;
+    var speed = 22; // px per second, slow reading pace
+    var dur = Math.max(4000, (max / speed) * 1000);
+    var pause = 3000;
+    function ease(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+    function anim(from, to, ms, done) {
+      var start = null;
+      function step(ts) {
+        if (run !== verseScrollRun) return;
+        if (start === null) start = ts;
+        var t = Math.min(1, (ts - start) / ms);
+        box.scrollTop = from + (to - from) * ease(t);
+        if (t < 1) requestAnimationFrame(step); else done();
+      }
+      requestAnimationFrame(step);
+    }
+    function later(fn, ms) { setTimeout(function () { if (run === verseScrollRun) fn(); }, ms); }
+    function cycle() {
+      later(function () {
+        anim(0, max, dur, function () {
+          later(function () {
+            anim(max, 0, Math.max(2500, dur * 0.5), function () { cycle(); });
+          }, pause);
+        });
+      }, pause);
+    }
+    cycle();
+  }
+  window.addEventListener("resize", scheduleVerseScrollCheck);
+
+
+  /* ---------- v3: weather ticker (Open-Meteo, suburb-level coordinates) ---------- */
+  var WEATHER_PLACES = [
+    { name: "Benoni", lat: -26.1885, lon: 28.3208 },
+    { name: "Alberton", lat: -26.2679, lon: 28.1223 }
+  ];
+  function wmoInfo(code, isDay) {
+    var night = isDay === 0;
+    if (code === 0) return [night ? "\uD83C\uDF19" : "\u2600\uFE0F", "Clear"];
+    if (code === 1) return [night ? "\uD83C\uDF19" : "\uD83C\uDF24\uFE0F", "Mostly clear"];
+    if (code === 2) return ["\u26C5", "Partly cloudy"];
+    if (code === 3) return ["\u2601\uFE0F", "Cloudy"];
+    if (code === 45 || code === 48) return ["\uD83C\uDF2B\uFE0F", "Fog"];
+    if (code >= 51 && code <= 57) return ["\uD83C\uDF26\uFE0F", "Drizzle"];
+    if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return ["\uD83C\uDF27\uFE0F", "Rain"];
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return ["\uD83C\uDF28\uFE0F", "Snow"];
+    if (code >= 95) return ["\u26C8\uFE0F", "Storms"];
+    return ["\uD83C\uDF21\uFE0F", "Unknown"];
+  }
+  function windLabel(kmh) {
+    if (kmh == null) return "";
+    if (kmh < 20) return "Low winds";
+    if (kmh < 40) return "Moderate winds";
+    return "Strong winds";
+  }
+  function rainLabel(p) {
+    if (p == null) return "";
+    if (p < 20) return "No rain expected";
+    if (p < 50) return "Small chance of rain";
+    if (p < 75) return "Moderate chance of rain";
+    return "Heavy chance of rain";
+  }
+  function weatherSegment(place, d) {
+    var c = d.current || {};
+    var info = wmoInfo(c.weather_code, c.is_day);
+    var rain = d.daily && d.daily.precipitation_probability_max ? d.daily.precipitation_probability_max[0] : null;
+    var parts = [info[1], windLabel(c.wind_speed_10m), rainLabel(rain)].filter(Boolean);
+    var seg = el("span", "weather-item");
+    seg.appendChild(el("span", "weather-icon", info[0]));
+    seg.appendChild(el("span", "weather-place", place.name));
+    seg.appendChild(el("span", "weather-temp", Math.round(c.temperature_2m) + "\u00B0C"));
+    parts.forEach(function (t) {
+      seg.appendChild(el("span", "weather-dash", "\u2013"));
+      seg.appendChild(el("span", "weather-part", t));
+    });
+    return seg;
+  }
+  var lastWeather = null;
+  function renderWeather(list) {
+    var seq = $("weather-seq");
+    clear(seq);
+    list.forEach(function (entry, i) {
+      if (i) seq.appendChild(el("span", "weather-sep", "\u2022"));
+      seq.appendChild(weatherSegment(entry.place, entry.data));
+    });
+    seq.appendChild(el("span", "weather-sep", "\u2022"));
+    setupTicker();
+  }
+  function setupTicker() {
+    var track = $("weather-track");
+    var seq = $("weather-seq");
+    // Remove old clones, then repeat the sequence until it fills the ticker twice (seamless loop).
+    [].slice.call(track.querySelectorAll(".weather-seq.clone")).forEach(function (n) { track.removeChild(n); });
+    var box = $("weather-ticker").clientWidth || 1;
+    var w = seq.getBoundingClientRect().width || 1;
+    var copies = Math.max(2, Math.ceil(box / w) + 1);
+    for (var i = 1; i < copies; i++) {
+      var c = seq.cloneNode(true);
+      c.classList.add("clone"); c.removeAttribute("id"); c.setAttribute("aria-hidden", "true");
+      track.appendChild(c);
+    }
+    // Move by exactly one sequence width; speed ~70 px/s for a readable TV pace.
+    track.style.setProperty("--shift", w + "px");
+    track.style.animationDuration = Math.max(12, w / 70) + "s";
+    track.classList.remove("scrolling");
+    void track.offsetWidth;
+    track.classList.add("scrolling");
+  }
+  function refreshWeather() {
+    var url = "https://api.open-meteo.com/v1/forecast?latitude=" + WEATHER_PLACES.map(function (p) { return p.lat; }).join(",") +
+      "&longitude=" + WEATHER_PLACES.map(function (p) { return p.lon; }).join(",") +
+      "&current=temperature_2m,weather_code,wind_speed_10m,is_day&daily=precipitation_probability_max&forecast_days=1&timezone=Africa%2FJohannesburg";
+    return fetchJson(url, 15000).then(function (d) {
+      var arr = Array.isArray(d) ? d : [d];
+      lastWeather = WEATHER_PLACES.map(function (p, i) { return { place: p, data: arr[i] || arr[0] }; });
+      try { localStorage.setItem("hd_weather", JSON.stringify(lastWeather)); } catch (e) {}
+      renderWeather(lastWeather);
+    }).catch(function () {
+      if (lastWeather) return;
+      try { var cached = JSON.parse(localStorage.getItem("hd_weather") || "null"); if (cached) { lastWeather = cached; renderWeather(cached); return; } } catch (e) {}
+      $("weather-seq").textContent = "Weather unavailable";
+    });
+  }
+  window.addEventListener("resize", function () { if (lastWeather) setupTicker(); });
+
   /* ---------- Refresh loop ---------- */
   function refreshAll() {
-    return Promise.all([refreshFeed(), refreshVerse()]).then(function () {
+    return Promise.all([refreshFeed(), refreshVerse(), refreshWeather()]).then(function () {
       renderRecipe();
       updateCommute();
       var p = tzParts(new Date());

@@ -5,16 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <title>Household Dashboard</title>
-  <link rel="stylesheet" href="styles.css?v=2">
-  <script src="config.js?v=2"></script>
+  <link rel="stylesheet" href="styles.css?v=3">
+  <script src="config.js?v=3"></script>
 </head>
 <body>
   <div class="bg" aria-hidden="true"></div>
 
   <header class="topbar">
-    <div class="brand">
-      <span class="brand-dot"></span>
-      <h1>Household Dashboard</h1>
+    <div class="weather-ticker" id="weather-ticker" aria-label="Weather for Benoni and Alberton">
+      <div class="weather-track" id="weather-track"><span class="weather-seq" id="weather-seq">Loading weather&hellip;</span></div>
     </div>
     <div class="clockblock">
       <div id="date" class="date">&mdash;</div>
@@ -41,16 +40,19 @@
       <p id="cal-note" class="note"></p>
     </section>
 
-    <!-- 2. Household to-do lists: top-right 4x2 -->
+    <!-- 2. Household to-do lists: top-right 4x2, one person at a time, flips every 20 s -->
     <section class="tile todos" aria-label="Household to-do lists">
       <div class="tile-head">
-        <h2>To-Do Lists</h2>
+        <h2><span id="todo-person" class="todo-person p-Estian">Estian</span><span class="todo-suffix">'s To-Do</span></h2>
+        <div class="flip-pills" id="todo-pills" aria-hidden="true">
+          <span class="fpill p-Estian active">Estian</span><span class="fpill p-Lynn">Lynn</span><span class="fpill p-Claudette">Claudette</span><span class="fpill p-Casey">Casey</span>
+        </div>
       </div>
-      <div class="todo-cols">
-        <div class="todo-col" data-person="Estian"><h3 class="person">Estian</h3><ul class="todo-list"></ul></div>
-        <div class="todo-col" data-person="Lynn"><h3 class="person">Lynn</h3><ul class="todo-list"></ul></div>
-        <div class="todo-col" data-person="Claudette"><h3 class="person">Claudette</h3><ul class="todo-list"></ul></div>
-        <div class="todo-col" data-person="Casey"><h3 class="person">Casey</h3><ul class="todo-list"></ul></div>
+      <div class="flip-scene">
+        <div class="flipper" id="todo-flipper">
+          <div class="face face-front"><ul class="todo-list big-list"></ul></div>
+          <div class="face face-back"><ul class="todo-list big-list"></ul></div>
+        </div>
       </div>
       <p id="todo-note" class="note"></p>
     </section>
@@ -60,7 +62,7 @@
       <div class="tile-head">
         <h2>Verse of the Day</h2>
       </div>
-      <blockquote class="verse-body">
+      <blockquote class="verse-body" id="verse-scroll">
         <p id="verse-text" class="verse-text">Loading&hellip;</p>
         <footer id="verse-ref" class="verse-ref"></footer>
       </blockquote>
@@ -87,37 +89,39 @@
         <iframe id="map" title="Live traffic map to Hoerskool Alberton" loading="eager"
           referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
       </div>
-      <p id="commute-note" class="note"></p>
+
     </section>
 
-    <!-- 5. Grocery list & recipe: bottom-right 4x2 -->
+    <!-- 5. Grocery list & recipe: bottom-right 4x2, flips every 20 s, offset 10 s from the to-dos -->
     <section class="tile grocery" aria-label="Grocery list and recipe recommendation">
-      <div class="groc-col">
-        <div class="tile-head">
-          <h2>Grocery List</h2>
+      <div class="tile-head">
+        <h2 id="groc-title">Grocery List</h2>
+        <div class="flip-pills" id="groc-pills" aria-hidden="true">
+          <span class="fpill active">Grocery List</span><span class="fpill">Today's Recipe</span>
         </div>
-        <ul id="grocery-list" class="grocery-list"></ul>
-        <p id="grocery-note" class="note"></p>
       </div>
-      <div class="recipe-col">
-        <div class="tile-head">
-          <h2>Today's Recipe</h2>
-        </div>
-        <div class="recipe-body">
-          <div class="recipe-top">
-            <img id="recipe-img" class="recipe-img" alt="" hidden>
-            <div class="recipe-text">
-              <h3 id="recipe-title" class="recipe-title">Loading&hellip;</h3>
+      <div class="flip-scene">
+        <div class="flipper" id="groc-flipper">
+          <div class="face face-front groc-face">
+            <ul id="grocery-list" class="grocery-list"></ul>
+            <p id="grocery-note" class="note"></p>
+          </div>
+          <div class="face face-back recipe-face">
+            <div class="recipe-side">
+              <img id="recipe-img" class="recipe-img" alt="" hidden>
               <p id="recipe-meta" class="recipe-meta"></p>
             </div>
+            <div class="recipe-main">
+              <h3 id="recipe-title" class="recipe-title">Loading&hellip;</h3>
+              <ul id="recipe-ingredients" class="recipe-ingredients"></ul>
+            </div>
           </div>
-          <ul id="recipe-ingredients" class="recipe-ingredients"></ul>
         </div>
       </div>
     </section>
   </main>
 
 
-  <script src="app.js?v=2"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

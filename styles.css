@@ -142,7 +142,7 @@ li.more { color: var(--muted); font-size: 1.1vw !important; font-style: normal; 
 
 /* Verse */
 .verse-body { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 1.6vh; min-height: 0; }
-.verse-text { font-family: Georgia, "Times New Roman", serif; font-size: 1.75vw; line-height: 1.4; font-style: italic; overflow: hidden; }
+.verse-text { font-family: Georgia, "Times New Roman", serif; font-size: 1.75vw; line-height: 1.4; font-style: italic; overflow: visible; flex: none; }
 .verse-text::before { content: "\201C"; color: var(--gold); }
 .verse-text::after { content: "\201D"; color: var(--gold); }
 .verse-ref { font-size: 1.45vw; font-weight: 600; color: var(--gold); text-align: right; }
@@ -202,3 +202,94 @@ li.more { color: var(--muted); font-size: 1.1vw !important; font-style: normal; 
 .recipe-top { display: flex; gap: 1.1vw; align-items: center; }
 .recipe-img { width: 7vw; height: 7vw; }
 .recipe-ingredients { display: flex; flex-direction: column; gap: 0.5vh; }
+
+/* ===== v3: flipping cards, verse auto-scroll, commute map to edge ===== */
+
+/* Flip machinery */
+.flip-scene { flex: 1; min-height: 0; perspective: 1800px; position: relative; }
+.flipper { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; }
+.flipper.animate { transition: transform 0.9s cubic-bezier(0.4, 0.0, 0.2, 1); }
+.flipper.flipped { transform: rotateY(180deg); }
+.face {
+  position: absolute; inset: 0;
+  -webkit-backface-visibility: hidden; backface-visibility: hidden;
+  overflow: hidden; display: flex; flex-direction: column;
+}
+.face-back { transform: rotateY(180deg); }
+
+/* Header pills */
+.flip-pills { display: flex; gap: 0.45vw; align-items: center; flex: none; }
+.fpill {
+  padding: 0.35vh 0.75vw; border-radius: 999px; font-size: 1.05vw; font-weight: 600;
+  color: var(--muted); border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.04);
+  transition: color 0.4s, background 0.4s, border-color 0.4s;
+}
+.fpill.active { color: #0b1020; background: #dbe7ff; border-color: #dbe7ff; }
+.fpill.p-Estian.active { background: #7cc4ff; border-color: #7cc4ff; }
+.fpill.p-Lynn.active { background: #f5a3c7; border-color: #f5a3c7; }
+.fpill.p-Claudette.active { background: #f3c969; border-color: #f3c969; }
+.fpill.p-Casey.active { background: #7fe0b0; border-color: #7fe0b0; }
+
+/* To-do: one person, big */
+.todos .tile-head { align-items: center; }
+.todo-person.p-Estian { color: #7cc4ff; }
+.todo-person.p-Lynn { color: #f5a3c7; }
+.todo-person.p-Claudette { color: #f3c969; }
+.todo-person.p-Casey { color: #7fe0b0; }
+.todo-suffix { color: var(--text); }
+.big-list { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 1.4vh 2vw; align-content: start; padding-top: 0.6vh; }
+.big-list li { position: relative; padding-left: 2.3vw; font-size: 2vw; line-height: 1.3; overflow-wrap: anywhere; }
+.big-list li::before {
+  content: ""; position: absolute; left: 0; top: 0.38em; width: 1.25vw; height: 1.25vw;
+  border: 2px solid rgba(255, 255, 255, 0.65); border-radius: 0.3vw;
+}
+.big-list li.empty { padding-left: 0; grid-column: 1 / -1; color: var(--muted); font-style: italic; }
+.big-list li.empty::before { display: none; }
+.big-list li.more { padding-left: 0; font-size: 1.3vw !important; }
+.big-list li.more::before { display: none; }
+
+/* Grocery / recipe faces */
+.grocery { flex-direction: column; gap: 0; }
+.grocery .tile-head { align-items: center; }
+.groc-face .grocery-list { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4vh 2vw; align-content: start; padding-top: 0.6vh; }
+.groc-face .grocery-list li { font-size: 2vw; padding-left: 2vw; line-height: 1.3; }
+.groc-face .grocery-list li::before { width: 0.95vw; height: 0.95vw; top: 0.45em; }
+.recipe-face { flex-direction: row; gap: 1.8vw; align-items: stretch; padding-top: 0.4vh; }
+.recipe-side { flex: none; display: flex; flex-direction: column; gap: 1vh; width: 15vw; }
+.recipe-face .recipe-img { width: 15vw; height: 15vw; max-height: 80%; object-fit: cover; border-radius: 0.9vw; }
+.recipe-face .recipe-meta { font-size: 1.3vw; margin: 0; }
+.recipe-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.recipe-face .recipe-title { font-size: 2.4vw; line-height: 1.15; margin-bottom: 1.4vh; -webkit-line-clamp: 2; }
+.recipe-face .recipe-ingredients { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9vh 1.4vw; align-content: start; }
+.recipe-face .recipe-ingredients li { font-size: 1.55vw; line-height: 1.3; }
+
+/* Verse scroll container */
+.verse-body { overflow: hidden; scrollbar-width: none; }
+.verse-body::-webkit-scrollbar { display: none; }
+.verse-body.scrolling { justify-content: flex-start; }
+
+/* Commute: map fills to the bottom edge */
+.commute { padding-bottom: 0; }
+.commute .map-wrap { margin: 0 -1.3vw; border-radius: 0; border-left: 0; border-right: 0; border-bottom: 0; }
+
+/* v3 fixes: readable inactive pills, untruncated recipe ingredients */
+.fpill { color: #d5dced; border-color: rgba(255, 255, 255, 0.22); }
+.recipe-face .recipe-ingredients { display: flex; flex-direction: column; gap: 0.7vh; }
+.recipe-face .recipe-ingredients li { white-space: normal; overflow: visible; text-overflow: clip; }
+
+/* ===== v3: weather ticker in the header ===== */
+.weather-ticker {
+  flex: 1 1 auto; min-width: 0; max-width: 58vw; overflow: hidden; position: relative;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 94%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 4%, #000 94%, transparent);
+}
+.weather-track { display: inline-flex; white-space: nowrap; will-change: transform; }
+.weather-track.scrolling { animation: weather-scroll linear infinite; }
+@keyframes weather-scroll { from { transform: translateX(0); } to { transform: translateX(calc(-1 * var(--shift, 50%))); } }
+.weather-seq { display: inline-flex; align-items: center; gap: 0.7vw; padding-right: 0.7vw; font-size: 2vw; font-weight: 500; color: #eef2fb; }
+.weather-icon { font-size: 2.2vw; line-height: 1; }
+.weather-place { font-weight: 700; color: #ffffff; }
+.weather-temp { font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; }
+.weather-dash { color: var(--muted); }
+.weather-sep { color: var(--accent); padding: 0 0.9vw; font-size: 1.6vw; }
+.clockblock { flex: none; }

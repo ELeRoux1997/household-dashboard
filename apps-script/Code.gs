@@ -3,7 +3,7 @@
  * Account: estiangi@gmail.com
  *
  * Serves, as JSON, for the TV dashboard (zero Grok Bot usage):
- *   - calendar: events from all calendars on this account, today + next 3 days
+ *   - calendar: events from the "Family" calendar (plus any extras set in Script Properties), today + next 3 days
  *   - todos:    { Estian: [], Lynn: [], Claudette: [], Casey: [] } from the "Household Notes" doc
  *   - groceries: [] from the "Grocery List" section of the same doc
  *   - commute:  { origin, tomtomKey } read from Script Properties (private, never on GitHub)
@@ -74,7 +74,7 @@ function readCalendar_() {
   var start = parseDay_(startKey);
   var end = new Date(start.getTime() + (DAYS_AHEAD + 1) * 24 * 60 * 60 * 1000);
 
-  var calendars = CalendarApp.getAllCalendars();
+  var calendars = selectedCalendars_();
   var out = [];
   var seen = {};
   calendars.forEach(function (cal) {
@@ -109,6 +109,36 @@ function readCalendar_() {
     });
   });
   out.sort(function (a, b) { return a.start < b.start ? -1 : a.start > b.start ? 1 : 0; });
+  return out;
+}
+
+/**
+ * Which calendars feed the dashboard.
+ * Default: only the calendar named "Family".
+ * Optional Script Properties (Project Settings -> Script Properties):
+ *   CALENDAR_NAMES = Family,Other calendar name   (comma-separated names; replaces the default)
+ *   CALENDAR_IDS   = id1,id2                      (comma-separated calendar IDs, kept private)
+ *   INCLUDE_PRIMARY = true                        (also include the main estiangi calendar)
+ */
+var DEFAULT_CALENDAR_NAMES = ['Family'];
+
+function selectedCalendars_() {
+  var props = PropertiesService.getScriptProperties();
+  var namesProp = (props.getProperty('CALENDAR_NAMES') || '').trim();
+  var names = namesProp ? namesProp.split(',') : DEFAULT_CALENDAR_NAMES.slice();
+  names = names.map(function (n) { return n.trim().toLowerCase(); }).filter(String);
+  var ids = (props.getProperty('CALENDAR_IDS') || '').split(',').map(function (x) { return x.trim(); }).filter(String);
+  var includePrimary = String(props.getProperty('INCLUDE_PRIMARY') || '').toLowerCase() === 'true';
+
+  var out = [];
+  var seen = {};
+  function add(cal) { if (cal && !seen[cal.getId()]) { seen[cal.getId()] = true; out.push(cal); } }
+
+  CalendarApp.getAllCalendars().forEach(function (cal) {
+    if (names.indexOf(String(cal.getName()).trim().toLowerCase()) >= 0) add(cal);
+  });
+  ids.forEach(function (id) { try { add(CalendarApp.getCalendarById(id)); } catch (ignore) {} });
+  if (includePrimary) { try { add(CalendarApp.getDefaultCalendar()); } catch (ignore) {} }
   return out;
 }
 
