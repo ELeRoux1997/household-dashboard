@@ -7,6 +7,16 @@
  *   - todos:    { Estian: [], Lynn: [], Claudette: [], Casey: [] } from the "Household Notes" doc
  *   - groceries: [] from the "Grocery List" section of the same doc
  *   - commute:  { origin, tomtomKey } read from Script Properties (private, never on GitHub)
+ *   - notes:    every item INCLUDING done ones, for the mobile editor (edit.html):
+ *               { Estian: [{ text, done, key }], ..., Groceries: [...] }
+ *   - pinRequired: true if an EDIT_PIN Script Property is set
+ *
+ * doPost (mobile editor, edit.html) edits the "Household Notes" doc:
+ *   POST JSON as text/plain: { action: 'add'|'toggle'|'delete', section, text, key?, done?, pin? }
+ *   Optional Script Property EDIT_PIN: if set, every POST must include the same pin.
+ *   The mobile editor page: https://eleroux1997.github.io/household-dashboard/edit.html
+ *   After changing this file: Deploy -> Manage deployments -> edit (pencil) -> Version: New version -> Deploy.
+ *   (Editing the existing deployment keeps the same /exec URL.)
  *
  * Setup (once):
  *   1. https://script.google.com -> New project -> name it "Household Dashboard Feed".
@@ -64,6 +74,9 @@ function buildFeed_() {
   var notes = readNotes_();
   feed.todos = notes.todos;
   feed.groceries = notes.groceries;
+  // Extra fields for the mobile editor. The TV dashboard ignores them.
+  feed.notes = notes.all;
+  feed.pinRequired = Boolean((props.getProperty('EDIT_PIN') || '').trim());
   return feed;
 }
 
@@ -189,7 +202,7 @@ function readNotes_() {
       }
     }
   }
-  return { todos: todos, groceries: groceries };
+  return { todos: todos, groceries: groceries, all: notesFromItems_(scanItems_(body)) };
 }
 
 function sectionFor_(headingText) {
@@ -216,4 +229,299 @@ function addItem_(raw, section, todos, groceries) {
   if (!t) return;
   if (section === 'grocery') groceries.push(t);
   else if (todos[section]) todos[section].push(t);
+}
+
+/* ---------- Mobile editor: write support (edit.html) ---------- */
+
+var EDIT_SECTIONS = ['Estian', 'Lynn', 'Claudette', 'Casey', 'Groceries'];
+var MAX_ITEM_LENGTH = 200;
+
+function jsonOut_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function editPin_() {
+  return (PropertiesService.getScriptProperties().getProperty('EDIT_PIN') || '').trim();
+}
+
+function doPost(e) {
+  var payload;
+  try {
+    payload = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+  } catch (err) {
+    return jsonOut_({ ok: false, error: 'bad_request' });
+  }
+  if (!payload || typeof payload !== 'object') return jsonOut_({ ok: false, error: 'bad_request' });
+
+  var pin = editPin_();
+  if (pin && String(payload.pin || '').trim() !== pin) {
+    return jsonOut_({ ok: false, error: 'pin_required', pinRequired: true });
+  }
+
+  var action = String(payload.action || 'read').toLowerCase();
+  if (action === 'read') {
+    try {
+      return jsonOut_({ ok: true, notes: readNotes_().all, pinRequired: Boolean(pin) });
+    } catch (err) {
+      return jsonOut_({ ok: false, error: String(err && err.message ? err.message : err) });
+    }
+  }
+
+  var section = normaliseSection_(payload.section);
+  if (!section) return jsonOut_({ ok: false, error: 'unknown_section' });
+  if (['add', 'toggle', 'delete'].indexOf(action) < 0) return jsonOut_({ ok: false, error: 'unknown_action' });
+
+  var text = cleanNewText_(payload.text);
+  if (action === 'add') {
+    if (!text) return jsonOut_({ ok: false, error: 'empty_text' });
+  }
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return jsonOut_({ ok: false, error: 'busy' });
+  try {
+    var doc = DocumentApp.openById(NOTES_DOC_ID);
+    var result;
+    if (action === 'add') result = addNoteItem_(doc.getBody(), section, text);
+    else result = editNoteItem_(doc.getBody(), section, payload, action);
+    doc.saveAndClose();
+    var notes = readNotes_().all;
+    var out = { ok: result.ok, notes: notes, pinRequired: Boolean(pin) };
+    if (!result.ok) out.error = result.error;
+    return jsonOut_(out);
+  } catch (err) {
+    return jsonOut_({ ok: false, error: String(err && err.message ? err.message : err) });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function normaliseSection_(s) {
+  var v = String(s || '').trim().toLowerCase();
+  if (v === 'groceries' || v === 'grocery' || v === 'grocery list') return 'grocery';
+  for (var i = 0; i < PEOPLE.length; i++) {
+    if (v === PEOPLE[i].toLowerCase()) return PEOPLE[i];
+  }
+  return null;
+}
+
+function cleanNewText_(t) {
+  t = String(t == null ? '' : t).replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+  // Don't let a typed item look like a heading or a done marker.
+  t = t.replace(/^#+\s*/, '').replace(/^[-*\u2022\u2023\u25E6]\s*/, '');
+  t = t.replace(/^\[\s*[x ]?\s*\]\s*/i, '').replace(/^[\u2610\u2611]\s*/, '').trim();
+  if (t.length > MAX_ITEM_LENGTH) t = t.slice(0, MAX_ITEM_LENGTH).trim();
+  return t;
+}
+
+function isHeadingPara_(el) {
+  if (el.getType() !== DocumentApp.ElementType.PARAGRAPH) return false;
+  var p = el.asParagraph();
+  return p.getHeading() !== DocumentApp.ParagraphHeading.NORMAL || /^\s*#/.test(p.getText());
+}
+
+/** Classifies one line of text the same way the TV feed does. Returns null if it is not an item. */
+function classifyLine_(raw) {
+  var t = String(raw || '').replace(/^\s+/, '');
+  if (!t) return null;
+  if (/^how to use/i.test(t)) return null;
+  var lead = (String(raw).match(/^\s*/) || [''])[0];
+  var body = t;
+  var bullet = body.match(/^[-*\u2022\u2023\u25E6]\s*/);
+  var prefix = lead + (bullet ? bullet[0] : '');
+  body = bullet ? body.slice(bullet[0].length) : body;
+  var placeholder = /\(placeholder,? delete me\)/i.test(body);
+  var done = false;
+  var text;
+  var m;
+  if ((m = body.match(/^\[x\]\s*/i))) { done = true; text = body.slice(m[0].length); }
+  else if ((m = body.match(/^\u2611\s*/))) { done = true; text = body.slice(m[0].length); }
+  else if (/^~~.*~~$/.test(body.trim())) { done = true; text = body.trim().replace(/^~~/, '').replace(/~~$/, ''); }
+  else { text = body.replace(/^\[\s?\]\s*/, '').replace(/^\u2610\s*/, ''); }
+  text = text.trim();
+  if (!text) return null;
+  return { text: text, done: done, placeholder: placeholder, prefix: prefix };
+}
+
+function keyFor_(section, info) {
+  var s = section + '|' + (info.done ? 1 : 0) + '|' + info.text;
+  var h = 5381;
+  for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+
+/**
+ * Walks the doc body and returns every editable item line in document order:
+ * { section, kind: 'list'|'para'|'cell', el, paraIndex?, info }
+ */
+function scanItems_(body) {
+  var out = [];
+  var current = null;
+  var n = body.getNumChildren();
+  for (var i = 0; i < n; i++) {
+    var child = body.getChild(i);
+    var type = child.getType();
+    if (type === DocumentApp.ElementType.PARAGRAPH) {
+      if (isHeadingPara_(child)) { current = sectionFor_(child.asParagraph().getText()); continue; }
+      if (!current) continue;
+      var info = classifyLine_(child.asParagraph().getText());
+      if (info) out.push({ section: current, kind: 'para', el: child, info: info });
+    } else if (type === DocumentApp.ElementType.LIST_ITEM) {
+      if (!current) continue;
+      var li = classifyLine_(child.asListItem().getText());
+      if (li) out.push({ section: current, kind: 'list', el: child, info: li });
+    } else if (type === DocumentApp.ElementType.TABLE) {
+      if (!current) continue;
+      var table = child.asTable();
+      for (var r = 0; r < table.getNumRows(); r++) {
+        var row = table.getRow(r);
+        for (var c = 0; c < row.getNumCells(); c++) {
+          var cell = row.getCell(c);
+          for (var p = 0; p < cell.getNumChildren(); p++) {
+            var cp = cell.getChild(p);
+            if (cp.getType() !== DocumentApp.ElementType.PARAGRAPH && cp.getType() !== DocumentApp.ElementType.LIST_ITEM) continue;
+            var ct = cp.getType() === DocumentApp.ElementType.LIST_ITEM ? cp.asListItem().getText() : cp.asParagraph().getText();
+            // The reader splits cell text on newlines; mirror that per paragraph here.
+            var ci = classifyLine_(ct);
+            if (ci) out.push({ section: current, kind: 'cell', el: cp, info: ci });
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function notesFromItems_(items) {
+  var all = {};
+  EDIT_SECTIONS.forEach(function (s) { all[s] = []; });
+  items.forEach(function (it) {
+    var name = it.section === 'grocery' ? 'Groceries' : it.section;
+    if (!all[name]) return;
+    all[name].push({ text: it.info.text, done: it.info.done, placeholder: it.info.placeholder, key: keyFor_(it.section, it.info) });
+  });
+  return all;
+}
+
+function findHeadingIndex_(body, section) {
+  for (var i = 0; i < body.getNumChildren(); i++) {
+    var ch = body.getChild(i);
+    if (isHeadingPara_(ch) && sectionFor_(ch.asParagraph().getText()) === section) return i;
+  }
+  return -1;
+}
+
+function addNoteItem_(body, section, text) {
+  var h = findHeadingIndex_(body, section);
+  if (h < 0) return { ok: false, error: 'section_not_found' };
+  var n = body.getNumChildren();
+  var end = n; // first child index after the section
+  for (var i = h + 1; i < n; i++) {
+    if (isHeadingPara_(body.getChild(i))) { end = i; break; }
+  }
+  // Insert after the last real item / paragraph of the section, before trailing blank lines.
+  var insertAt = end;
+  var sample = null;
+  var lastContent = h;
+  for (var j = h + 1; j < end; j++) {
+    var ch = body.getChild(j);
+    var t = ch.getType();
+    if (t === DocumentApp.ElementType.LIST_ITEM) {
+      if (!sample) sample = ch.asListItem();
+      if (ch.asListItem().getText().trim()) lastContent = j;
+    } else if (t === DocumentApp.ElementType.PARAGRAPH) {
+      if (ch.asParagraph().getText().trim()) lastContent = j;
+    } else {
+      lastContent = j;
+    }
+  }
+  insertAt = lastContent + 1;
+
+  // If the section's items are plain paragraphs (typed "- item" lines), add a paragraph in the same style.
+  var samplePara = null;
+  if (!sample && lastContent > h && body.getChild(lastContent).getType() === DocumentApp.ElementType.PARAGRAPH) {
+    samplePara = body.getChild(lastContent).asParagraph();
+  }
+  if (samplePara) {
+    var ptext = samplePara.getText();
+    var bm = ptext.match(/^\s*[-*\u2022\u2023\u25E6]\s*/);
+    var p = insertAt >= body.getNumChildren() ? body.appendParagraph('') : body.insertParagraph(insertAt, '');
+    try { p.setAttributes(samplePara.getAttributes()); } catch (ignore) {}
+    p.setHeading(DocumentApp.ParagraphHeading.NORMAL);
+    p.setText((bm ? bm[0] : '') + text);
+    return { ok: true };
+  }
+
+  var li = insertAt >= body.getNumChildren() ? body.appendListItem(text) : body.insertListItem(insertAt, text);
+  try {
+    if (sample) {
+      // Continue the same list so the bullet style matches.
+      var listId = sample.getListId();
+      if (listId) li.setListId(sample);
+      li.setGlyphType(sample.getGlyphType());
+      li.setNestingLevel(sample.getNestingLevel());
+    } else {
+      li.setGlyphType(DocumentApp.GlyphType.BULLET);
+    }
+  } catch (ignore) {}
+  li.setText(text);
+  return { ok: true };
+}
+
+function editNoteItem_(body, section, payload, action) {
+  var items = scanItems_(body).filter(function (it) { return it.section === section; });
+  var target = null;
+  var wantText = payload.text == null ? null : String(payload.text).trim();
+  var wantDone = typeof payload.done === 'boolean' ? payload.done : null;
+
+  if (payload.key) {
+    var byKey = items.filter(function (it) {
+      return keyFor_(section, it.info) === String(payload.key) &&
+        (wantText == null || it.info.text === wantText);
+    });
+    if (byKey.length) target = byKey[0];
+  }
+  if (!target && wantText != null) {
+    var byText = items.filter(function (it) {
+      return it.info.text === wantText && (wantDone == null || it.info.done === wantDone);
+    });
+    if (byText.length) target = byText[0];
+  }
+  if (!target) return { ok: false, error: 'not_found' };
+
+  if (action === 'delete') {
+    return removeItem_(body, target);
+  }
+
+  // toggle: payload.done is the item's CURRENT state as the editor saw it (optional).
+  // payload.setDone, if given, is the desired state.
+  var makeDone = !target.info.done;
+  if (typeof payload.setDone === 'boolean') makeDone = payload.setDone;
+  setItemText_(target, target.info.prefix + (makeDone ? '[x] ' : '') + target.info.text);
+  return { ok: true };
+}
+
+function setItemText_(target, newText) {
+  var el = target.el;
+  if (el.getType() === DocumentApp.ElementType.LIST_ITEM) el.asListItem().setText(newText);
+  else el.asParagraph().setText(newText);
+}
+
+function removeItem_(body, target) {
+  var el = target.el;
+  if (target.kind === 'cell') {
+    // Keep the table structure: clear the paragraph instead of removing cells.
+    setItemText_(target, '');
+    return { ok: true };
+  }
+  var parent = el.getParent();
+  if (parent.getType() === DocumentApp.ElementType.BODY_SECTION && parent.getNumChildren() <= 1) {
+    setItemText_(target, '');
+    return { ok: true };
+  }
+  try {
+    el.removeFromParent();
+  } catch (err) {
+    setItemText_(target, '');
+  }
+  return { ok: true };
 }

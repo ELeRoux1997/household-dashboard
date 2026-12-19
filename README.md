@@ -35,3 +35,11 @@ The public default origin is suburb-level only: `Rynfield, Benoni, South Africa`
 
 Leave-by time = 06:30 - live drive time - 5 min buffer.
 Traffic pill: delay < 5 min = Light, < 12 min = Moderate, otherwise Heavy.
+
+## Mobile editor (edit.html)
+`edit.html` is a phone-friendly page for adding, ticking off and deleting To-Dos (Lynn, Estian, Claudette, Casey) and Groceries in the "Household Notes" doc, without the Google Docs app or a Google sign-in.
+
+- Open once with the private feed link: `https://eleroux1997.github.io/household-dashboard/edit.html?feed=<AppsScript /exec URL>` (add `&pin=<PIN>` if `EDIT_PIN` is set). The link and PIN are saved in the phone browser and removed from the address bar, so afterwards the plain `edit.html` URL (or a home-screen shortcut) works.
+- Ticking an item writes `[x]` in front of it in the doc (the TV dashboard then hides it); unticking removes the `[x]`. Delete removes the line.
+- Requires the updated `apps-script/Code.gs` (adds `doPost`). After pasting it into the Apps Script project: **Deploy -> Manage deployments -> edit (pencil) -> Version: New version -> Deploy**. This keeps the same `/exec` URL.
+- Optional: Script Property `EDIT_PIN` makes every change require that PIN.
