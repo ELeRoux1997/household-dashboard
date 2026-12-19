@@ -6,7 +6,7 @@
     feedUrl: "", tomtomKey: "", origin: "Rynfield, Benoni, South Africa",
     destination: "Hoerskool Alberton, Alberton, South Africa",
     arriveBy: "06:30", bufferMinutes: 5, typicalDriveMinutes: 35,
-    bibleTranslation: "web", refreshMinutes: 10, timezone: "Africa/Johannesburg"
+    bibleTranslation: "web", refreshMinutes: 10, feedRefreshMinutes: 1, slowRefreshMinutes: 10, timezone: "Africa/Johannesburg"
   }, window.HD_CONFIG || {});
 
   var $ = function (id) { return document.getElementById(id); };
@@ -98,10 +98,11 @@
 
   /* ---------- Feed (calendar, to-dos, groceries, private commute config) ---------- */
   function renderFeedMissing(msg) {
-    ["week-grid"].forEach(function (id) {
-      clear($(id)); $(id).appendChild(el("div", "week-empty", "No events"));
+    calEvents = null;
+    document.querySelectorAll(".week-grid").forEach(function (g) {
+      clear(g); g.appendChild(el("div", "week-empty", "No events"));
     });
-    $("cal-note").textContent = msg;
+    document.querySelectorAll(".cal-note").forEach(function (n) { n.textContent = msg; });
     todoData = null;
     document.querySelectorAll("#todo-flipper .todo-list").forEach(function (ul) { clear(ul); ul.appendChild(el("li", "empty", "No items yet")); });
     $("todo-note").textContent = msg;
@@ -140,12 +141,9 @@
     return new Date(Date.UTC(p[0], p[1] - 1, p[2], 12));
   }
   var WEEK_DAYS = 7, MAX_PILLS = 4;
-  function renderCalendar(events) {
-    var grid = $("week-grid");
-    clear(grid);
-    var today = ymd(new Date());
-    var days = [];
-    for (var i = 0; i < WEEK_DAYS; i++) days.push(keyAddDays(today, i));
+  var calEvents = [];
+
+  function eventsByDay(events, days) {
     var byDay = {};
     days.forEach(function (k) { byDay[k] = []; });
     (events || []).forEach(function (ev, idx) {
@@ -156,6 +154,23 @@
         if (day >= k && day <= endK) byDay[day].push({ ev: ev, idx: idx, span: endK > k, first: k });
       });
     });
+    Object.keys(byDay).forEach(function (k) {
+      byDay[k].sort(function (a, b) {
+        var aa = a.ev.allDay ? 0 : 1, bb = b.ev.allDay ? 0 : 1;
+        if (aa !== bb) return aa - bb;
+        return new Date(a.ev.start) - new Date(b.ev.start);
+      });
+    });
+    return byDay;
+  }
+
+  function fillWeekGrid(grid) {
+    clear(grid);
+    if (calEvents === null) { grid.appendChild(el("div", "week-empty", "No events")); return ""; }
+    var today = ymd(new Date());
+    var days = [];
+    for (var i = 0; i < WEEK_DAYS; i++) days.push(keyAddDays(today, i));
+    var byDay = eventsByDay(calEvents, days);
     var wdFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short" });
     var dmFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
     var timeFmt = new Intl.DateTimeFormat("en-GB", { timeZone: CFG.timezone, hour: "2-digit", minute: "2-digit", hour12: false });
@@ -169,11 +184,7 @@
       else if (dt.getUTCDate() === 1 || i === WEEK_DAYS - 1) head.appendChild(el("span", "week-mon", new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "short" }).format(dt)));
       col.appendChild(head);
       var list = el("div", "week-events");
-      var items = byDay[day].slice().sort(function (a, b) {
-        var aa = a.ev.allDay ? 0 : 1, bb = b.ev.allDay ? 0 : 1;
-        if (aa !== bb) return aa - bb;
-        return new Date(a.ev.start) - new Date(b.ev.start);
-      });
+      var items = byDay[day];
       var shown = items.length > MAX_PILLS ? MAX_PILLS - 1 : items.length;
       items.slice(0, shown).forEach(function (it) {
         var ev = it.ev;
@@ -192,9 +203,128 @@
       col.appendChild(list);
       grid.appendChild(col);
     });
-    if ($("cal-range")) $("cal-range").textContent = dmFmt.format(keyToDate(days[0])) + " \u2013 " + dmFmt.format(keyToDate(days[WEEK_DAYS - 1]));
-    $("cal-note").textContent = "";
+    return dmFmt.format(keyToDate(days[0])) + " \u2013 " + dmFmt.format(keyToDate(days[WEEK_DAYS - 1]));
   }
+
+  /* Day detail views: view 1 = today, 2 = tomorrow, 3 = day after tomorrow */
+  function dayLabel(day, style) {
+    return new Intl.DateTimeFormat("en-GB", Object.assign({ timeZone: "UTC" }, style)).format(keyToDate(day));
+  }
+  function fillDayDetail(face, view) {
+    var box = face.querySelector(".day-detail");
+    clear(box);
+    box.classList.remove("two-col", "compact");
+    var day = keyAddDays(ymd(new Date()), view - 1);
+    var items = calEvents === null ? [] : eventsByDay(calEvents, [day])[day];
+    var timeFmt = new Intl.DateTimeFormat("en-GB", { timeZone: CFG.timezone, hour: "2-digit", minute: "2-digit", hour12: false });
+    if (!items.length) {
+      var when = view === 1 ? "today" : view === 2 ? "tomorrow" : "on " + dayLabel(day, { weekday: "long" });
+      box.appendChild(el("div", "dd-empty", calEvents === null ? "Calendar not connected" : "Nothing scheduled " + when));
+      return;
+    }
+    var MAXD = 8;
+    if (items.length > 3) box.classList.add("two-col"); // 4+ events: two columns so all fit in the card
+    if (items.length > 6) box.classList.add("compact");
+    var shown = items.length > MAXD ? MAXD - 1 : items.length;
+    items.slice(0, shown).forEach(function (it) {
+      var ev = it.ev;
+      var c = colorFor(ev, it.idx);
+      var row = el("div", "dd-ev");
+      row.style.setProperty("--c", c);
+      row.appendChild(el("span", "dd-dot"));
+      var main = el("div", "dd-main");
+      var t;
+      if (ev.allDay) {
+        t = "All day";
+        if (it.span) t += " \u00b7 " + dayLabel(it.first, { day: "numeric", month: "short" }) + " \u2013 " + dayLabel(ev.endDateKey || it.first, { day: "numeric", month: "short" });
+      } else if (it.span && day !== it.first) {
+        t = "Continues \u00b7 until " + timeFmt.format(new Date(ev.end || ev.start));
+      } else {
+        t = timeFmt.format(new Date(ev.start));
+        if (ev.end) {
+          var e = timeFmt.format(new Date(ev.end));
+          if (e !== t) t += " \u2013 " + e;
+        }
+      }
+      main.appendChild(el("div", "dd-time", t));
+      main.appendChild(el("div", "dd-title", ev.title || "(no title)"));
+      var loc = String(ev.location || "").trim();
+      if (ev.calendar || loc) {
+        var meta = el("div", "dd-meta");
+        if (ev.calendar) meta.appendChild(el("span", "dd-cal", ev.calendar));
+        if (loc) meta.appendChild(el("span", "dd-loc", loc.split("\n")[0]));
+        main.appendChild(meta);
+      }
+      row.appendChild(main);
+      box.appendChild(row);
+    });
+    if (items.length > shown) box.appendChild(el("div", "dd-more", "+" + (items.length - shown) + " more"));
+  }
+
+  function fillCalFace(face, view) {
+    var today = ymd(new Date());
+    var d2 = keyAddDays(today, 2);
+    var heading = face.querySelector(".cal-heading");
+    var range = face.querySelector(".cal-range");
+    var grid = face.querySelector(".week-grid");
+    var detail = face.querySelector(".day-detail");
+    face.querySelector(".cal-pill-d2").textContent = dayLabel(d2, { weekday: "short" });
+    face.querySelectorAll(".cal-pills .fpill").forEach(function (pl) {
+      pl.classList.toggle("active", +pl.getAttribute("data-v") === view);
+    });
+    if (view === 0) {
+      heading.textContent = "Calendar";
+      range.textContent = fillWeekGrid(grid);
+      grid.hidden = false; detail.hidden = true;
+    } else {
+      var day = keyAddDays(today, view - 1);
+      var wd = dayLabel(day, { weekday: "long", day: "numeric", month: "short" });
+      heading.textContent = view === 1 ? "Today \u00b7 " + wd : view === 2 ? "Tomorrow \u00b7 " + wd : wd;
+      var n = calEvents === null ? 0 : eventsByDay(calEvents, [day])[day].length;
+      range.textContent = n ? n + (n === 1 ? " event" : " events") : "";
+      fillDayDetail(face, view);
+      grid.hidden = true; detail.hidden = false;
+    }
+    face.setAttribute("data-view", String(view));
+  }
+
+  function renderCalendar(events) {
+    calEvents = events || [];
+    document.querySelectorAll(".cal-note").forEach(function (n) { n.textContent = ""; });
+    // Re-draw whichever view each face currently shows (visible face, and the hidden one if idle).
+    calFaces().forEach(function (f) { fillCalFace(f, +(f.getAttribute("data-view") || calView)); });
+  }
+
+  /* ---------- v5: whole-card 3D calendar rotation ---------- */
+  // Week 20 s, Today 20 s, Tomorrow 10 s, Day+2 10 s, then loop.
+  var CAL_VIEWS = [{ v: 0, ms: 20000 }, { v: 1, ms: 20000 }, { v: 2, ms: 10000 }, { v: 3, ms: 10000 }];
+  var calView = 0, calStep = 0, calAngle = 0, calBusy = false, calTimer = null;
+  function calFaces() { return Array.prototype.slice.call(document.querySelectorAll("#cal-flipper .cal-face")); }
+  function calVisibleFace() { return ((calAngle / 180) % 2 === 0) ? $("cal-flipper").querySelector(".cal-face-front") : $("cal-flipper").querySelector(".cal-face-back"); }
+  function calHiddenFace() { return ((calAngle / 180) % 2 === 0) ? $("cal-flipper").querySelector(".cal-face-back") : $("cal-flipper").querySelector(".cal-face-front"); }
+  function calRotateNext() {
+    if (calBusy) return;
+    calBusy = true;
+    calStep = (calStep + 1) % CAL_VIEWS.length;
+    calView = CAL_VIEWS[calStep].v;
+    fillCalFace(calHiddenFace(), calView);      // prepare the back face before it swings into view
+    calAngle += 180;                             // whole glass card spins; accumulates so it always turns the same way
+    $("cal-flipper").style.transform = "rotateY(" + calAngle + "deg)";
+    setTimeout(function () {
+      calBusy = false;
+      fillCalFace(calHiddenFace(), calView);    // keep hidden face harmless
+    }, 1200);
+    scheduleCalRotation();
+  }
+  function scheduleCalRotation() {
+    clearTimeout(calTimer);
+    calTimer = setTimeout(calRotateNext, CAL_VIEWS[calStep].ms);
+  }
+  function initCalendarRotation() {
+    calFaces().forEach(function (f) { fillCalFace(f, 0); });
+    scheduleCalRotation();
+  }
+  initCalendarRotation();
 
   function renderList(ul, items, max, emptyText) {
     clear(ul);
@@ -240,8 +370,7 @@
       renderTodos(data.todos || {});
       renderGroceries(data.groceries || []);
       if ($("status-feed")) $("status-feed").textContent = "Household Notes feed: connected";
-      renderRecipe();
-      updateCommute();
+      renderRecipe(); // cached per day + grocery list, so TheMealDB is only hit when groceries change
     }).catch(function (err) {
       if (state.feed) { if ($("status-feed")) $("status-feed").textContent = "Household Notes feed: offline, showing last data"; return; }
       renderFeedMissing("");
@@ -637,8 +766,8 @@
     if (box.scrollHeight <= box.clientHeight + 2) return; // fits: stay static
     box.classList.add("scrolling");
     var max = box.scrollHeight - box.clientHeight;
-    var speed = 22; // px per second, slow reading pace
-    var dur = Math.max(4000, (max / speed) * 1000);
+    var speed = 5.5; // px per second (was 22; quartered Dec 19, 2026 for easier reading on the TVs)
+    var dur = Math.max(16000, (max / speed) * 1000); // minimum was 4000 ms, scaled x4 to match
     var pause = 3000;
     function ease(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
     function anim(from, to, ms, done) {
@@ -657,7 +786,7 @@
       later(function () {
         anim(0, max, dur, function () {
           later(function () {
-            anim(max, 0, Math.max(2500, dur * 0.5), function () { cycle(); });
+            anim(max, 0, Math.max(10000, dur * 0.5), function () { cycle(); }); // return minimum was 2500 ms, scaled x4
           }, pause);
         });
       }, pause);
@@ -762,12 +891,14 @@
   window.addEventListener("resize", function () { if (lastWeather) setupTicker(); });
 
   /* ---------- Refresh loop ---------- */
+  var FEED_MIN = Math.max(1, +CFG.feedRefreshMinutes || 1);
+  var SLOW_MIN = Math.max(1, +CFG.slowRefreshMinutes || +CFG.refreshMinutes || 10);
   function refreshAll() {
     return Promise.all([refreshFeed(), refreshVerse(), refreshWeather()]).then(function () {
       renderRecipe();
       updateCommute();
       var p = tzParts(new Date());
-      if ($("status-updated")) $("status-updated").textContent = "Updated " + p.hour + ":" + p.minute + " SAST · refreshes every " + CFG.refreshMinutes + " min";
+      if ($("status-updated")) $("status-updated").textContent = "Updated " + p.hour + ":" + p.minute + " SAST · lists refresh every " + FEED_MIN + " min";
     });
   }
 
@@ -775,7 +906,15 @@
   setInterval(tickClock, 1000);
   updateMap();
   refreshAll();
-  setInterval(refreshAll, Math.max(1, +CFG.refreshMinutes || 10) * 60000);
+  // Household Notes / Calendar feed: every FEED_MIN minute(s).
+  setInterval(function () {
+    refreshFeed().then(function () {
+      var p = tzParts(new Date());
+      if ($("status-updated")) $("status-updated").textContent = "Updated " + p.hour + ":" + p.minute + " SAST · lists refresh every " + FEED_MIN + " min";
+    });
+  }, FEED_MIN * 60000);
+  // Weather, Bible verse and commute traffic: every SLOW_MIN minutes.
+  setInterval(function () { Promise.all([refreshVerse(), refreshWeather()]).then(function () { updateCommute(); }); }, SLOW_MIN * 60000);
   // Reload the page fully once a day at ~04:50 SAST so the morning view is always fresh.
   setInterval(function () { var p = tzParts(new Date()); if (p.hour === "04" && p.minute === "50" && p.second === "00") location.reload(); }, 1000);
 })();

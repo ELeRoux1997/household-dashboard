@@ -347,3 +347,62 @@ li.more { color: var(--muted); font-size: 1.1vw !important; font-style: normal; 
   margin-top: 0; margin-bottom: 1.4vh; padding-bottom: 0.1em;
 }
 .recipe-face .recipe-ingredients { flex: 1 1 auto; min-height: 0; }
+
+/* ===== v5: whole-card 3D rotating calendar (Week / Today / Tomorrow / Day+2) ===== */
+.cal-slot {
+  grid-column: 1 / span 4; grid-row: 1 / span 2;
+  position: relative; min-width: 0; min-height: 0;
+  perspective: 1400px; -webkit-perspective: 1400px;
+  perspective-origin: 50% 50%;
+  overflow: visible;
+}
+.cal-flipper {
+  position: relative; width: 100%; height: 100%;
+  transform-style: preserve-3d; -webkit-transform-style: preserve-3d;
+  transition: transform 1.1s cubic-bezier(0.45, 0.05, 0.2, 1);
+  will-change: transform;
+}
+.cal-face {
+  position: absolute; inset: 0;
+  -webkit-backface-visibility: hidden; backface-visibility: hidden;
+}
+.cal-face-back { transform: rotateY(180deg); }
+.cal-head-right { display: flex; align-items: center; gap: 0.9vw; flex: none; }
+.cal-pills .fpill { font-size: 0.95vw; padding: 0.3vh 0.65vw; }
+.cal-heading { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.day-detail {
+  flex: 1; min-height: 0; overflow: hidden;
+  display: grid; grid-template-columns: 1fr; gap: 1vh; align-content: start; padding-top: 0.4vh;
+}
+.day-detail.two-col { grid-template-columns: 1fr 1fr; gap: 1vh 1vw; }
+.day-detail[hidden], .week-grid[hidden] { display: none; }
+.dd-ev {
+  --c: #7cc4ff;
+  display: grid; grid-template-columns: auto 1fr; column-gap: 0.8vw; row-gap: 0.2vh; align-items: start;
+  min-width: 0; padding: 0.9vh 0.9vw 0.9vh 0.8vw;
+  border-left: 0.35vw solid var(--c); border-radius: 0.6vw;
+  background: rgba(255, 255, 255, 0.06);
+}
+.dd-dot { width: 1.05vw; height: 1.05vw; border-radius: 50%; background: var(--c); margin-top: 0.55vh; box-shadow: 0 0 0.6vw var(--c); }
+.dd-main { min-width: 0; display: flex; flex-direction: column; gap: 0.25vh; }
+.dd-time { font-size: 1.25vw; font-weight: 700; color: var(--c); font-variant-numeric: tabular-nums; line-height: 1.15; }
+.dd-title { font-size: 1.6vw; font-weight: 600; line-height: 1.2; color: #f4f7ff; overflow-wrap: anywhere; }
+.day-detail.compact .dd-title { font-size: 1.35vw; }
+.day-detail.compact .dd-time { font-size: 1.1vw; }
+.dd-meta { display: flex; flex-wrap: wrap; gap: 0.2vh 1vw; font-size: 1.05vw; color: #c3cbdd; line-height: 1.25; }
+.dd-cal { display: inline-flex; align-items: center; gap: 0.35vw; }
+.dd-cal::before { content: ""; width: 0.55vw; height: 0.55vw; border-radius: 50%; background: var(--c); }
+.dd-loc::before { content: "\1F4CD"; margin-right: 0.25vw; }
+.dd-empty {
+  grid-column: 1 / -1; align-self: center; justify-self: center; text-align: center;
+  font-size: 1.9vw; font-weight: 500; color: #c3cbdd; padding: 4vh 1vw;
+}
+.day-detail:has(.dd-empty) { align-content: center; }
+.dd-more { grid-column: 1 / -1; justify-self: center; font-size: 1.05vw; font-weight: 700; color: #d5dced; }
+/* v5: fit 4 detail events in the calendar card and keep the day heading untruncated */
+.calendar .tile-head { margin-bottom: 0.8vh; }
+.calendar .cal-heading { font-size: 1.7vw; }
+.day-detail { gap: 0.7vh; padding-top: 0.2vh; }
+.dd-ev { padding: 0.55vh 0.9vw 0.6vh 0.8vw; row-gap: 0.1vh; }
+.dd-title { font-size: 1.5vw; }
+.dd-time { font-size: 1.2vw; }

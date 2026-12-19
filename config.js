@@ -15,6 +15,8 @@ window.HD_CONFIG = {
   bufferMinutes: 5,            // safety buffer subtracted from the leave-by time
   typicalDriveMinutes: 35,     // rough baseline used only when no live ETA is available
   bibleTranslation: "web",     // getBible v2 English translation (World English Bible)
-  refreshMinutes: 10,
+  refreshMinutes: 10,          // legacy name; used as the slow-refresh interval if slowRefreshMinutes is absent
+  feedRefreshMinutes: 1,       // Household Notes / Calendar feed (Apps Script) re-check interval
+  slowRefreshMinutes: 10,      // weather, Bible verse, commute traffic
   timezone: "Africa/Johannesburg"
 };

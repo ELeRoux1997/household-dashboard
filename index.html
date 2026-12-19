@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <title>Household Dashboard</title>
-  <link rel="stylesheet" href="styles.css?v=4">
-  <script src="config.js?v=4"></script>
+  <link rel="stylesheet" href="styles.css?v=5">
+  <script src="config.js?v=5"></script>
 </head>
 <body>
   <div class="bg" aria-hidden="true"></div>
@@ -22,15 +22,40 @@
   </header>
 
   <main class="grid">
-    <!-- 1. Combined Google Calendar: top-left 4x2 -->
-    <section class="tile calendar" aria-label="Combined Google Calendar">
-      <div class="tile-head">
-        <h2>Calendar</h2>
-        <span id="cal-range" class="cal-range"></span>
-      </div>
-      <div class="week-grid" id="week-grid"></div>
-      <p id="cal-note" class="note"></p>
-    </section>
+    <!-- 1. Combined Google Calendar: top-left 4x2. The whole glass card rotates in 3D:
+         Week (20 s) -> Today detail (20 s) -> Tomorrow (10 s) -> Day after tomorrow (10 s) -->
+    <div class="cal-slot" id="cal-slot">
+    <div class="cal-flipper" id="cal-flipper">
+      <section class="tile calendar cal-face cal-face-front" aria-label="Combined Google Calendar">
+        <div class="tile-head">
+          <h2 class="cal-heading">Calendar</h2>
+          <div class="cal-head-right">
+            <span class="cal-range"></span>
+            <div class="flip-pills cal-pills" aria-hidden="true">
+              <span class="fpill" data-v="0">Week</span><span class="fpill" data-v="1">Today</span><span class="fpill" data-v="2">Tomorrow</span><span class="fpill cal-pill-d2" data-v="3">Day</span>
+            </div>
+          </div>
+        </div>
+        <div class="week-grid"></div>
+        <div class="day-detail" hidden></div>
+        <p class="note cal-note"></p>
+      </section>
+      <section class="tile calendar cal-face cal-face-back" aria-label="Combined Google Calendar">
+        <div class="tile-head">
+          <h2 class="cal-heading">Calendar</h2>
+          <div class="cal-head-right">
+            <span class="cal-range"></span>
+            <div class="flip-pills cal-pills" aria-hidden="true">
+              <span class="fpill" data-v="0">Week</span><span class="fpill" data-v="1">Today</span><span class="fpill" data-v="2">Tomorrow</span><span class="fpill cal-pill-d2" data-v="3">Day</span>
+            </div>
+          </div>
+        </div>
+        <div class="week-grid"></div>
+        <div class="day-detail" hidden></div>
+        <p class="note cal-note"></p>
+      </section>
+    </div>
+    </div>
 
     <!-- 2. Household to-do lists: top-right 4x2, one person at a time, flips every 20 s -->
     <section class="tile todos" aria-label="Household to-do lists">
@@ -114,6 +139,6 @@
   </main>
 
 
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>
