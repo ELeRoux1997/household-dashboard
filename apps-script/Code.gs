@@ -28,7 +28,7 @@
 
 var NOTES_DOC_ID = '1uuLLQXkqwwsQ28YpAWRPKUG3ASt0v034HVKiGFPsOlA'; // "Household Notes"
 var TZ = 'Africa/Johannesburg';
-var DAYS_AHEAD = 3;
+var DAYS_AHEAD = 14;
 var PEOPLE = ['Estian', 'Lynn', 'Claudette', 'Casey'];
 var GROCERY_HEADING = 'grocery list';
 
@@ -114,31 +114,35 @@ function readCalendar_() {
 
 /**
  * Which calendars feed the dashboard.
- * Default: only the calendar named "Family".
+ * Default: all visible calendars on the account (primary + shared/family + holidays).
  * Optional Script Properties (Project Settings -> Script Properties):
- *   CALENDAR_NAMES = Family,Other calendar name   (comma-separated names; replaces the default)
+ *   CALENDAR_NAMES = Family,Other calendar name   (comma-separated names; filters to only these)
  *   CALENDAR_IDS   = id1,id2                      (comma-separated calendar IDs, kept private)
- *   INCLUDE_PRIMARY = true                        (also include the main estiangi calendar)
  */
-var DEFAULT_CALENDAR_NAMES = ['Family'];
-
 function selectedCalendars_() {
   var props = PropertiesService.getScriptProperties();
   var namesProp = (props.getProperty('CALENDAR_NAMES') || '').trim();
-  var names = namesProp ? namesProp.split(',') : DEFAULT_CALENDAR_NAMES.slice();
-  names = names.map(function (n) { return n.trim().toLowerCase(); }).filter(String);
   var ids = (props.getProperty('CALENDAR_IDS') || '').split(',').map(function (x) { return x.trim(); }).filter(String);
-  var includePrimary = String(props.getProperty('INCLUDE_PRIMARY') || '').toLowerCase() === 'true';
 
   var out = [];
   var seen = {};
   function add(cal) { if (cal && !seen[cal.getId()]) { seen[cal.getId()] = true; out.push(cal); } }
 
+  if (namesProp || ids.length) {
+    var names = namesProp ? namesProp.split(',').map(function (n) { return n.trim().toLowerCase(); }).filter(String) : [];
+    CalendarApp.getAllCalendars().forEach(function (cal) {
+      if (names.indexOf(String(cal.getName()).trim().toLowerCase()) >= 0) add(cal);
+    });
+    ids.forEach(function (id) { try { add(CalendarApp.getCalendarById(id)); } catch (ignore) {} });
+    return out;
+  }
+
+  try { add(CalendarApp.getDefaultCalendar()); } catch (ignore) {}
   CalendarApp.getAllCalendars().forEach(function (cal) {
-    if (names.indexOf(String(cal.getName()).trim().toLowerCase()) >= 0) add(cal);
+    var hidden = false;
+    try { hidden = cal.isHidden(); } catch (ignore) {}
+    if (!hidden) add(cal);
   });
-  ids.forEach(function (id) { try { add(CalendarApp.getCalendarById(id)); } catch (ignore) {} });
-  if (includePrimary) { try { add(CalendarApp.getDefaultCalendar()); } catch (ignore) {} }
   return out;
 }
 
