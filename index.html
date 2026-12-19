@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <title>Household Dashboard</title>
-  <link rel="stylesheet" href="styles.css">
-  <script src="config.js"></script>
+  <link rel="stylesheet" href="styles.css?v=2">
+  <script src="config.js?v=2"></script>
 </head>
 <body>
   <div class="bg" aria-hidden="true"></div>
@@ -27,7 +27,6 @@
     <section class="tile calendar" aria-label="Combined Google Calendar">
       <div class="tile-head">
         <h2>Calendar</h2>
-        <span class="tile-sub">Combined Google Calendar</span>
       </div>
       <div class="cal-cols">
         <div class="cal-col">
@@ -46,7 +45,6 @@
     <section class="tile todos" aria-label="Household to-do lists">
       <div class="tile-head">
         <h2>To-Do Lists</h2>
-        <span class="tile-sub">Household Notes</span>
       </div>
       <div class="todo-cols">
         <div class="todo-col" data-person="Estian"><h3 class="person">Estian</h3><ul class="todo-list"></ul></div>
@@ -60,7 +58,7 @@
     <!-- 3. Bible verse of the day: bottom-left 2x2 -->
     <section class="tile verse" aria-label="Bible verse of the day">
       <div class="tile-head">
-        <h2>Bible Verse of the Day</h2>
+        <h2>Verse of the Day</h2>
       </div>
       <blockquote class="verse-body">
         <p id="verse-text" class="verse-text">Loading&hellip;</p>
@@ -73,7 +71,7 @@
     <section class="tile commute" aria-label="Lynn's commute to Hoerskool Alberton">
       <div class="tile-head">
         <h2>Lynn's Commute</h2>
-        <span class="tile-sub">&rarr; Ho&euml;rskool Alberton</span>
+        <span id="traffic-pill" class="pill pill-unknown">Traffic &mdash;</span>
       </div>
       <div class="commute-stats">
         <div class="stat">
@@ -84,7 +82,6 @@
           <span class="stat-label">Leave by</span>
           <span id="leaveby" class="stat-value">&mdash;</span>
         </div>
-        <span id="traffic-pill" class="pill pill-unknown">Traffic &mdash;</span>
       </div>
       <div class="map-wrap">
         <iframe id="map" title="Live traffic map to Hoerskool Alberton" loading="eager"
@@ -98,7 +95,6 @@
       <div class="groc-col">
         <div class="tile-head">
           <h2>Grocery List</h2>
-          <span class="tile-sub">Household Notes</span>
         </div>
         <ul id="grocery-list" class="grocery-list"></ul>
         <p id="grocery-note" class="note"></p>
@@ -106,25 +102,22 @@
       <div class="recipe-col">
         <div class="tile-head">
           <h2>Today's Recipe</h2>
-          <span id="recipe-match" class="tile-sub"></span>
         </div>
         <div class="recipe-body">
-          <img id="recipe-img" class="recipe-img" alt="" hidden>
-          <div class="recipe-text">
-            <h3 id="recipe-title" class="recipe-title">Loading&hellip;</h3>
-            <p id="recipe-meta" class="recipe-meta"></p>
-            <ul id="recipe-ingredients" class="recipe-ingredients"></ul>
+          <div class="recipe-top">
+            <img id="recipe-img" class="recipe-img" alt="" hidden>
+            <div class="recipe-text">
+              <h3 id="recipe-title" class="recipe-title">Loading&hellip;</h3>
+              <p id="recipe-meta" class="recipe-meta"></p>
+            </div>
           </div>
+          <ul id="recipe-ingredients" class="recipe-ingredients"></ul>
         </div>
       </div>
     </section>
   </main>
 
-  <footer class="statusbar">
-    <span id="status-feed"></span>
-    <span id="status-updated"></span>
-  </footer>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>

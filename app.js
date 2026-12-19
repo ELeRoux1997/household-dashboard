@@ -108,7 +108,7 @@
     $("todo-note").textContent = msg;
     clear($("grocery-list")); $("grocery-list").appendChild(el("li", "empty", "Not connected yet"));
     $("grocery-note").textContent = msg;
-    $("status-feed").textContent = "Household Notes feed: not connected";
+    if ($("status-feed")) $("status-feed").textContent = "Household Notes feed: not connected";
   }
 
   var PALETTE = ["#7cc4ff", "#f5a3c7", "#f3c969", "#7fe0b0", "#b69cff", "#ff9f6b", "#6be0e0"];
@@ -144,11 +144,11 @@
     var t = $("cal-today"), u = $("cal-upcoming");
     clear(t); clear(u);
     if (!todays.length) t.appendChild(el("li", "empty", "Nothing scheduled today"));
-    todays.slice(0, 7).forEach(function (ev, i) { t.appendChild(eventItem(ev, false, i)); });
-    if (todays.length > 7) t.appendChild(el("li", "empty", "+" + (todays.length - 7) + " more"));
+    todays.slice(0, 4).forEach(function (ev, i) { t.appendChild(eventItem(ev, false, i)); });
+    if (todays.length > 4) t.appendChild(el("li", "more", "+" + (todays.length - 4) + " more"));
     if (!upcoming.length) u.appendChild(el("li", "empty", "Nothing coming up"));
-    upcoming.slice(0, 7).forEach(function (ev, i) { u.appendChild(eventItem(ev, true, i)); });
-    if (upcoming.length > 7) u.appendChild(el("li", "empty", "+" + (upcoming.length - 7) + " more"));
+    upcoming.slice(0, 4).forEach(function (ev, i) { u.appendChild(eventItem(ev, true, i)); });
+    if (upcoming.length > 4) u.appendChild(el("li", "more", "+" + (upcoming.length - 4) + " more"));
     $("cal-note").textContent = "";
   }
 
@@ -165,20 +165,20 @@
     document.querySelectorAll(".todo-col").forEach(function (col) {
       var name = col.getAttribute("data-person");
       var key = Object.keys(todos).filter(function (k) { return k.toLowerCase() === name.toLowerCase(); })[0];
-      renderList(col.querySelector(".todo-list"), key ? todos[key] : [], 7, "Nothing on the list");
+      renderList(col.querySelector(".todo-list"), key ? todos[key] : [], 4, "Nothing on the list");
     });
     $("todo-note").textContent = "";
   }
 
   function renderGroceries(items) {
     state.groceries = items || [];
-    renderList($("grocery-list"), state.groceries, 14, "The grocery list is empty");
+    renderList($("grocery-list"), state.groceries, 6, "The grocery list is empty");
     $("grocery-note").textContent = "";
   }
 
   function refreshFeed() {
     if (!SETTINGS.feedUrl) {
-      renderFeedMissing("Setup: open this page once with #feed=<Apps Script URL> to connect Household Notes and the calendar.");
+      renderFeedMissing("Waiting for Household Notes connection");
       return Promise.resolve();
     }
     return loadFeed(SETTINGS.feedUrl).then(function (data) {
@@ -187,12 +187,12 @@
       renderCalendar(data.calendar || []);
       renderTodos(data.todos || {});
       renderGroceries(data.groceries || []);
-      $("status-feed").textContent = "Household Notes feed: connected";
+      if ($("status-feed")) $("status-feed").textContent = "Household Notes feed: connected";
       renderRecipe();
       updateCommute();
     }).catch(function (err) {
-      if (state.feed) { $("status-feed").textContent = "Household Notes feed: offline, showing last data"; return; }
-      renderFeedMissing("Could not load the Household Notes feed (" + err.message + ").");
+      if (state.feed) { if ($("status-feed")) $("status-feed").textContent = "Household Notes feed: offline, showing last data"; return; }
+      renderFeedMissing("Household Notes feed unavailable");
     });
   }
 
@@ -384,8 +384,8 @@
       var t = +CFG.typicalDriveMinutes;
       $("eta").textContent = "~" + t + " min";
       $("leaveby").textContent = "~" + hm(arriveMinutes() - t - (+CFG.bufferMinutes || 0));
-      setPill("unknown", "Typical traffic");
-      $("commute-note").textContent = "Typical estimate only. Add a free TomTom key (#tomtom=<key>) for the live traffic ETA and leave-by time.";
+      setPill("unknown", "Typical");
+      $("commute-note").textContent = "";
       return Promise.resolve();
     }
     var o = originNow();
@@ -401,14 +401,13 @@
       var delay = s.trafficDelayInSeconds != null ? s.trafficDelayInSeconds / 60 : Math.max(0, eta - noTraffic);
       showEta(eta, delay, "tomtom");
       var p = tzParts(new Date());
-      $("commute-note").textContent = "Live traffic via TomTom at " + p.hour + ":" + p.minute +
-        (delay >= 1 ? " · +" + Math.round(delay) + " min delay" : "") + " · includes " + CFG.bufferMinutes + " min buffer";
+      $("commute-note").textContent = delay >= 1 ? "+" + Math.round(delay) + " min traffic delay" : "";
     }).catch(function (err) {
       var t = +CFG.typicalDriveMinutes;
       $("eta").textContent = "~" + t + " min";
       $("leaveby").textContent = "~" + hm(arriveMinutes() - t - (+CFG.bufferMinutes || 0));
       setPill("unknown", "Live ETA unavailable");
-      $("commute-note").textContent = "Could not get live traffic (" + err.message + "). Showing typical estimate.";
+      $("commute-note").textContent = "Live traffic unavailable";
     });
   }
 
@@ -451,11 +450,11 @@
   function showRecipe(r, matchLabel) {
     $("recipe-title").textContent = r.title;
     $("recipe-meta").textContent = r.meta || "";
-    $("recipe-match").textContent = matchLabel === "Offline pick" ? matchLabel : "";
+    if ($("recipe-match")) $("recipe-match").textContent = matchLabel === "Offline pick" ? matchLabel : "";
     var img = $("recipe-img");
     if (r.thumb) { img.src = r.thumb + "/preview"; img.hidden = false; img.alt = r.title; } else { img.hidden = true; img.removeAttribute("src"); }
     var ul = $("recipe-ingredients"); clear(ul);
-    (r.ingredients || []).slice(0, 8).forEach(function (x) { ul.appendChild(el("li", "", x)); });
+    (r.ingredients || []).slice(0, 5).forEach(function (x) { ul.appendChild(el("li", "", x)); });
   }
 
   var recipeRun = 0;
@@ -509,7 +508,7 @@
       renderRecipe();
       updateCommute();
       var p = tzParts(new Date());
-      $("status-updated").textContent = "Updated " + p.hour + ":" + p.minute + " SAST · refreshes every " + CFG.refreshMinutes + " min";
+      if ($("status-updated")) $("status-updated").textContent = "Updated " + p.hour + ":" + p.minute + " SAST · refreshes every " + CFG.refreshMinutes + " min";
     });
   }
 
