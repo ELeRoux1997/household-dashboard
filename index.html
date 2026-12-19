@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <title>Household Dashboard</title>
-  <link rel="stylesheet" href="styles.css?v=3">
-  <script src="config.js?v=3"></script>
+  <link rel="stylesheet" href="styles.css?v=4">
+  <script src="config.js?v=4"></script>
 </head>
 <body>
   <div class="bg" aria-hidden="true"></div>
@@ -26,17 +26,9 @@
     <section class="tile calendar" aria-label="Combined Google Calendar">
       <div class="tile-head">
         <h2>Calendar</h2>
+        <span id="cal-range" class="cal-range"></span>
       </div>
-      <div class="cal-cols">
-        <div class="cal-col">
-          <h3 class="col-title">Today</h3>
-          <ul id="cal-today" class="events"></ul>
-        </div>
-        <div class="cal-col">
-          <h3 class="col-title">Coming up</h3>
-          <ul id="cal-upcoming" class="events"></ul>
-        </div>
-      </div>
+      <div class="week-grid" id="week-grid"></div>
       <p id="cal-note" class="note"></p>
     </section>
 
@@ -122,6 +114,6 @@
   </main>
 
 
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

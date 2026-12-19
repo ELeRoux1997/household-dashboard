@@ -98,8 +98,8 @@
 
   /* ---------- Feed (calendar, to-dos, groceries, private commute config) ---------- */
   function renderFeedMissing(msg) {
-    ["cal-today", "cal-upcoming"].forEach(function (id) {
-      clear($(id)); $(id).appendChild(el("li", "empty", "No events"));
+    ["week-grid"].forEach(function (id) {
+      clear($(id)); $(id).appendChild(el("div", "week-empty", "No events"));
     });
     $("cal-note").textContent = msg;
     todoData = null;
@@ -130,24 +130,69 @@
     return li;
   }
 
+  function keyAddDays(key, n) {
+    var p = key.split("-").map(Number);
+    var d = new Date(Date.UTC(p[0], p[1] - 1, p[2] + n, 12));
+    return d.toISOString().slice(0, 10);
+  }
+  function keyToDate(key) {
+    var p = key.split("-").map(Number);
+    return new Date(Date.UTC(p[0], p[1] - 1, p[2], 12));
+  }
+  var WEEK_DAYS = 7, MAX_PILLS = 4;
   function renderCalendar(events) {
+    var grid = $("week-grid");
+    clear(grid);
     var today = ymd(new Date());
-    var todays = [], upcoming = [];
-    (events || []).slice().sort(function (a, b) { return new Date(a.start) - new Date(b.start); }).forEach(function (ev) {
+    var days = [];
+    for (var i = 0; i < WEEK_DAYS; i++) days.push(keyAddDays(today, i));
+    var byDay = {};
+    days.forEach(function (k) { byDay[k] = []; });
+    (events || []).forEach(function (ev, idx) {
       var k = ev.dateKey || ymd(new Date(ev.start));
-      // Multi-day all-day events: show on today if today falls inside.
       var endK = ev.endDateKey || k;
-      if (k === today || (ev.allDay && k < today && endK > today)) todays.push(ev);
-      else if (k > today) upcoming.push(ev);
+      if (endK < k) endK = k;
+      days.forEach(function (day) {
+        if (day >= k && day <= endK) byDay[day].push({ ev: ev, idx: idx, span: endK > k, first: k });
+      });
     });
-    var t = $("cal-today"), u = $("cal-upcoming");
-    clear(t); clear(u);
-    if (!todays.length) t.appendChild(el("li", "empty", "No events today"));
-    todays.slice(0, 4).forEach(function (ev, i) { t.appendChild(eventItem(ev, false, i)); });
-    if (todays.length > 4) t.appendChild(el("li", "more", "+" + (todays.length - 4) + " more"));
-    if (!upcoming.length) u.appendChild(el("li", "empty", "No events"));
-    upcoming.slice(0, 4).forEach(function (ev, i) { u.appendChild(eventItem(ev, true, i)); });
-    if (upcoming.length > 4) u.appendChild(el("li", "more", "+" + (upcoming.length - 4) + " more"));
+    var wdFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short" });
+    var dmFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
+    var timeFmt = new Intl.DateTimeFormat("en-GB", { timeZone: CFG.timezone, hour: "2-digit", minute: "2-digit", hour12: false });
+    days.forEach(function (day, i) {
+      var dt = keyToDate(day);
+      var col = el("div", "week-day" + (i === 0 ? " is-today" : ""));
+      var head = el("div", "week-head");
+      head.appendChild(el("span", "week-wd", wdFmt.format(dt)));
+      head.appendChild(el("span", "week-num", String(dt.getUTCDate())));
+      if (i === 0) head.appendChild(el("span", "week-today-tag", "Today"));
+      else if (dt.getUTCDate() === 1 || i === WEEK_DAYS - 1) head.appendChild(el("span", "week-mon", new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "short" }).format(dt)));
+      col.appendChild(head);
+      var list = el("div", "week-events");
+      var items = byDay[day].slice().sort(function (a, b) {
+        var aa = a.ev.allDay ? 0 : 1, bb = b.ev.allDay ? 0 : 1;
+        if (aa !== bb) return aa - bb;
+        return new Date(a.ev.start) - new Date(b.ev.start);
+      });
+      var shown = items.length > MAX_PILLS ? MAX_PILLS - 1 : items.length;
+      items.slice(0, shown).forEach(function (it) {
+        var ev = it.ev;
+        var c = colorFor(ev, it.idx);
+        var pill = el("div", "ev-pill");
+        pill.style.setProperty("--c", c);
+        var t;
+        if (ev.allDay) t = "All day";
+        else if (it.span && day !== it.first) t = "Cont.";
+        else t = timeFmt.format(new Date(ev.start));
+        pill.appendChild(el("span", "ev-time", t));
+        pill.appendChild(el("span", "ev-title", ev.title || "(no title)"));
+        list.appendChild(pill);
+      });
+      if (items.length > shown) list.appendChild(el("div", "ev-more", "+" + (items.length - shown)));
+      col.appendChild(list);
+      grid.appendChild(col);
+    });
+    if ($("cal-range")) $("cal-range").textContent = dmFmt.format(keyToDate(days[0])) + " \u2013 " + dmFmt.format(keyToDate(days[WEEK_DAYS - 1]));
     $("cal-note").textContent = "";
   }
 
