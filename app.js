@@ -335,20 +335,45 @@
   }
 
   var todoData = null;
+  var todoShown = false;        // v6: true once the first person has been shown
+  var todoVisibleDirty = false; // v6: visible person's items changed during their stay
   function personItems(name) {
     if (!todoData) return null;
     var key = Object.keys(todoData).filter(function (k) { return k.toLowerCase() === name.toLowerCase(); })[0];
     return key ? todoData[key] : [];
   }
+  function todoSig(name) {
+    var items = personItems(name);
+    return items === null ? "none" : JSON.stringify((items || []).map(String));
+  }
   function fillTodoFace(face, name) {
     var items = personItems(name);
     var ul = face.querySelector(".todo-list");
-    if (items === null) { clear(ul); ul.appendChild(el("li", "empty", "No items yet")); return; }
-    renderList(ul, items, 8, "No items yet");
+    // v6: show EVERY item for the person (no 8-item cap, no "+N more"); long lists scroll slowly instead.
+    if (items === null) { clear(ul); ul.appendChild(el("li", "empty", "No items yet")); face.__sig = "none"; return; }
+    renderList(ul, items, Infinity, "No items yet");
+    face.__sig = todoSig(name);
+  }
+  function todoVisibleFace() {
+    var fl = $("todo-flipper");
+    return fl.classList.contains("flipped") ? fl.querySelector(".face-back") : fl.querySelector(".face-front");
   }
   function renderTodos(todos) {
     todoData = todos || {};
-    document.querySelectorAll("#todo-flipper .face").forEach(function (f) { fillTodoFace(f, f.getAttribute("data-person") || PEOPLE[0]); });
+    var vis = todoVisibleFace();
+    var firstData = vis.__sig === "none" || vis.__sig === undefined;
+    document.querySelectorAll("#todo-flipper .face").forEach(function (f) {
+      var name = f.getAttribute("data-person") || PEOPLE[0];
+      if (f === vis && todoShown && !firstData) {
+        // v6: a 1-minute refresh must not interrupt the visible person's scroll/stay.
+        // Changed items are applied when their stay ends, just before the flip to the next person.
+        todoVisibleDirty = todoSig(name) !== f.__sig;
+        return;
+      }
+      fillTodoFace(f, name);
+    });
+    // First data (the visible face still showed the pre-feed placeholder): start the stay again with real items.
+    if (firstData && todoShown && todoData) { todoVisibleDirty = false; todoStartStay(); }
     $("todo-note").textContent = "";
   }
 
@@ -743,14 +768,95 @@
 
   function updateFlips(animate) {
     var now = Date.now();
-    var ti = Math.floor(now / FLIP_MS) % PEOPLE.length;
-    todoFlip.show(PEOPLE[ti], animate);
+    // v6: the To-Do card is no longer on a fixed 20 s clock; it advances itself (see To-Do auto-scroll below).
     var gi = Math.floor((now - FLIP_MS / 2) / FLIP_MS) % 2; // 10 s offset
     if (gi < 0) gi += 2;
     grocFlip.show(GROC_FACES[gi], animate);
   }
   updateFlips(false);
   setInterval(function () { updateFlips(true); }, 500);
+
+  /* ---------- v6: To-Do card shows every item; long lists scroll slowly, then advance ---------- */
+  var TODO_STATIC_MS = 20000;      // list fits: stay 20 s, then next person
+  var TODO_TOP_PAUSE_MS = 4000;    // list overflows: hold at the top so the first items can be read
+  var TODO_BOTTOM_PAUSE_MS = 10000;// ...hold at the bottom for 10 s, then next person
+  var TODO_SCROLL_PX_S = 12;       // calm TV reading pace (px per second)
+  var TODO_MIN_SCROLL_MS = 6000;   // never scroll a small overflow faster than this
+  var TODO_FLIP_MS = 950;          // matches the .flipper CSS transition
+  var todoIndex = 0;
+  var todoRun = 0;                 // invalidates timers/animation frames of a previous stay
+  var todoTimer = null;
+
+  function todoStopStay() {
+    todoRun++;
+    clearTimeout(todoTimer);
+    todoTimer = null;
+  }
+  function todoLater(fn, ms, run) {
+    clearTimeout(todoTimer);
+    todoTimer = setTimeout(function () { if (run === todoRun) fn(); }, ms);
+  }
+  function todoScrollTo(ul, from, to, ms, run, done) {
+    var t0 = null;
+    function step(ts) {
+      if (run !== todoRun) return;
+      if (t0 === null) t0 = ts;
+      var t = Math.min(1, (ts - t0) / ms);
+      ul.scrollTop = from + (to - from) * t; // linear = steady, readable speed
+      if (t < 1) requestAnimationFrame(step); else done();
+    }
+    requestAnimationFrame(step);
+  }
+  // Begin (or restart) the stay of the person currently visible on the To-Do card.
+  function todoStartStay() {
+    todoStopStay();
+    var run = todoRun;
+    todoShown = true;
+    var face = todoVisibleFace();
+    var name = face.getAttribute("data-person") || PEOPLE[todoIndex];
+    if (todoVisibleDirty) { fillTodoFace(face, name); todoVisibleDirty = false; }
+    var ul = face.querySelector(".todo-list");
+    ul.scrollTop = 0;
+    // Measure after layout has settled (fonts/flip).
+    requestAnimationFrame(function () { requestAnimationFrame(function () {
+      if (run !== todoRun) return;
+      ul.scrollTop = 0;
+      var overflow = ul.scrollHeight - ul.clientHeight;
+      face.setAttribute("data-overflow", String(overflow));
+      if (overflow <= 4) {
+        face.setAttribute("data-phase", "static");
+        todoLater(todoAdvance, TODO_STATIC_MS, run);
+        return;
+      }
+      face.setAttribute("data-phase", "top");
+      todoLater(function () {
+        face.setAttribute("data-phase", "scroll");
+        var ms = Math.max(TODO_MIN_SCROLL_MS, overflow / TODO_SCROLL_PX_S * 1000);
+        todoScrollTo(ul, 0, overflow, ms, run, function () {
+          ul.scrollTop = overflow;
+          face.setAttribute("data-phase", "bottom");
+          todoLater(todoAdvance, TODO_BOTTOM_PAUSE_MS, run);
+        });
+      }, TODO_TOP_PAUSE_MS, run);
+    }); });
+  }
+  function todoAdvance() {
+    todoStopStay();
+    var run = todoRun;
+    // Apply any feed changes to the person leaving, so nothing stale is seen mid-flip.
+    if (todoVisibleDirty) {
+      var cur = todoVisibleFace(), curUl = cur.querySelector(".todo-list"), keep = curUl.scrollTop;
+      fillTodoFace(cur, cur.getAttribute("data-person") || PEOPLE[todoIndex]);
+      curUl.scrollTop = keep; // no jump back to the top during the flip
+      todoVisibleDirty = false;
+    }
+    todoIndex = (todoIndex + 1) % PEOPLE.length;
+    todoFlip.show(PEOPLE[todoIndex], true);
+    // Start the next person's stay once the 3D flip has finished (the face is then visible and measurable).
+    todoTimer = setTimeout(function () { if (run === todoRun) todoStartStay(); }, TODO_FLIP_MS + 100);
+  }
+  todoFlip.show(PEOPLE[todoIndex], false);
+  todoStartStay();
 
   /* ---------- v3: verse auto-scroll only when it overflows ---------- */
   var verseScrollTimer = null, verseScrollRun = 0;

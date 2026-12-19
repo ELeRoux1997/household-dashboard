@@ -406,3 +406,11 @@ li.more { color: var(--muted); font-size: 1.1vw !important; font-style: normal; 
 .dd-ev { padding: 0.55vh 0.9vw 0.6vh 0.8vw; row-gap: 0.1vh; }
 .dd-title { font-size: 1.5vw; }
 .dd-time { font-size: 1.2vw; }
+
+/* ===== v6: To-Do lists show every item; overflowing lists scroll slowly (no scrollbars) ===== */
+#todo-flipper .face .todo-list {
+  flex: 1 1 auto; min-height: 0;
+  overflow: hidden; scrollbar-width: none;
+  padding-bottom: 0.4vh;
+}
+#todo-flipper .face .todo-list::-webkit-scrollbar { display: none; }
